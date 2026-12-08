@@ -1,0 +1,76 @@
+"""O computador: espelha a música da ponte, prepara com o Jobs de sempre e devolve."""
+import logging
+import threading
+import time
+
+from karaoke.bridge import FILES, sha256
+
+log = logging.getLogger(__name__)
+BEAT = 30  # s
+
+
+def work_once(client, library, jobs) -> bool:
+    response = client.post("/api/computador/pegar")
+    if response.status_code == 204:
+        return False
+    response.raise_for_status()
+    job = response.json()
+    meta, theirs = job["meta"], job["files"]
+    id = meta["id"]
+    folder = library.dir(id)
+    base = f"/api/computador/{id}"
+
+    # a ponte é a verdade: meta e sincronia são os dela
+    library.create(meta)
+    library.update(id, **{k: v for k, v in meta.items() if k != "id"})
+    if "timing.json" not in theirs:
+        (folder / "timing.json").unlink(missing_ok=True)
+    for name, digest in theirs.items():
+        path = folder / name
+        # áudio e melodia não mudam; só baixa o que falta
+        if not path.exists() or (name == "timing.json" and sha256(path) != digest):
+            got = client.get(f"{base}/arquivo/{name}")
+            got.raise_for_status()
+            path.write_bytes(got.content)
+
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(BEAT):
+            try:
+                client.post(f"{base}/vivo", json={"state": library.get(id)["state"]})
+            except Exception as error:  # sem rede por um instante
+                log.warning("sinal de vida falhou: %s", error)
+
+    client.post(f"{base}/vivo", json={"state": "fila"})
+    heart = threading.Thread(target=beat, daemon=True)
+    heart.start()
+    try:
+        jobs.process(id)
+    finally:
+        stop.set()
+        heart.join()
+
+    for name in FILES:
+        path = folder / name
+        if not path.exists() or theirs.get(name) == sha256(path):
+            continue
+        url = f"{base}/arquivo/{name}"
+        if client.head(url).headers.get("X-Sha256") == sha256(path):
+            continue  # chegou numa tentativa anterior
+        client.put(url, content=path.read_bytes()).raise_for_status()
+    done = library.get(id)
+    result = client.post(f"{base}/pronto", json={k: done.get(k) for k in ("state", "error", "lyrics", "art")})
+    if result.status_code != 410:  # apagada enquanto preparava: tudo bem
+        result.raise_for_status()
+    return True
+
+
+def run(client, library, jobs, idle: float = 10):
+    while True:
+        try:
+            if work_once(client, library, jobs):
+                continue
+        except Exception as error:  # ponte desligada ou rede caída: tenta de novo
+            log.warning("sem trabalho por enquanto: %s", error)
+        time.sleep(idle)

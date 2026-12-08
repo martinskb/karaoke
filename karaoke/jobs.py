@@ -71,10 +71,11 @@ class Jobs:
                 if not ready:
                     lib.update(id, state=state)
 
-            if not any(song.glob("source.*")):
+            separated = all((song / f"{n}.flac").exists() for n in ("instrumental", "lead", "backing"))
+            if not separated and not any(song.glob("source.*")):
                 step("baixando")
                 self._download(id, song)
-            if not all((song / f"{n}.flac").exists() for n in ("instrumental", "lead", "backing")):
+            if not separated:
                 step("separando")
                 self._gpu("separate", song)
             if not (song / "melody.json").exists():

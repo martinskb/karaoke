@@ -1,0 +1,96 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from karaoke import jobs as jobs_mod
+from karaoke import worker
+from karaoke.app import create_app
+from karaoke.bridge import Dispatch
+from karaoke.jobs import Jobs
+from karaoke.library import Library
+from karaoke.queue import Queue
+
+ID = "abcdefghijk"
+LYRICS = {"synced": "[00:01.00]um", "plain": "um", "name": "x", "duration": 100}
+META = {"id": ID, "title": "T", "channel": "C", "duration": 100, "language": "pt", "state": "fila",
+        "error": None, "lyrics": None, "art": None}
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    remote, local = Library(tmp_path / "ponte" / "songs"), Library(tmp_path / "pc" / "songs")
+    remote.create(META)
+    dispatch = Dispatch(remote)
+    app = create_app(remote, dispatch, Queue(tmp_path / "q.json"), key="k")
+    client = TestClient(app, base_url="http://127.0.0.1:8000", headers={"Authorization": "Bearer k"})
+    monkeypatch.setattr(jobs_mod.youtube, "download", lambda id, d: (d / "source.webm").write_text("x"))
+    monkeypatch.setattr(jobs_mod.lyrics, "search_lyrics", lambda q: [LYRICS])
+    monkeypatch.setattr(jobs_mod.lyrics, "find_art", lambda q: "art-url")
+
+    def run(cmd, **kwargs):
+        step, song = cmd[2].rsplit(".", 1)[1], local.dir(ID)
+        if step == "separate":
+            for name in ("instrumental", "lead", "backing"):
+                (song / f"{name}.flac").write_text(name)
+        elif step == "pitch":
+            (song / "melody.json").write_text("{}")
+        else:
+            (song / "align.json").write_text(json.dumps({"lines": None, "voiced": []}))
+
+    dispatch.add(ID)
+    return client, remote, local, dispatch, Jobs(local, run=run), monkeypatch
+
+
+def test_computer_prepares_and_sends_everything(env):
+    client, remote, local, _, jobs, _ = env
+    assert worker.work_once(client, local, jobs) is True
+    meta = remote.get(ID)
+    assert (meta["state"], meta["art"], meta["lyrics"]["name"]) == ("pronta", "art-url", "x")
+    assert sorted(p.name for p in remote.dir(ID).iterdir()) == [
+        "backing.flac", "instrumental.flac", "lead.flac", "melody.json", "meta.json", "timing.json"]
+    assert worker.work_once(client, local, jobs) is False
+
+
+def test_interrupted_upload_resumes_without_resending(env):
+    client, remote, local, dispatch, jobs, mp = env
+    sent, real = [], client.put
+
+    def flaky(url, **kwargs):
+        if len(sent) == 2:
+            raise ConnectionError("caiu")
+        sent.append(url.rsplit("/", 1)[1])
+        return real(url, **kwargs)
+
+    mp.setattr(client, "put", flaky)
+    with pytest.raises(ConnectionError):
+        worker.work_once(client, local, jobs)
+    assert remote.get(ID)["state"] != "pronta"
+    dispatch.start()  # como se o prazo tivesse vencido
+    dispatch._jobs[ID] = 0
+    again = []
+    mp.setattr(client, "put", lambda url, **kw: again.append(url.rsplit("/", 1)[1]) or real(url, **kw))
+    worker.work_once(client, local, jobs)
+    assert not set(sent) & set(again) and remote.get(ID)["state"] == "pronta"
+
+
+def test_new_lyrics_are_realigned_without_downloading_again(env):
+    client, remote, local, dispatch, jobs, mp = env
+    worker.work_once(client, local, jobs)
+    for source in local.dir(ID).glob("source.*"):
+        source.unlink()
+    mp.setattr(jobs_mod.youtube, "download", lambda *a: pytest.fail("baixou de novo"))
+    client.put(f"/api/songs/{ID}/lyrics", json={"synced": "[00:02.00]dois", "plain": "dois", "name": "y", "language": "pt"})
+    worker.work_once(client, local, jobs)
+    assert remote.read_timing(ID)["lines"][0]["text"] == "dois"
+
+
+def test_processing_error_reaches_the_bridge(env):
+    client, remote, local, _, jobs, _ = env
+
+    def boom(*a, **k):
+        raise RuntimeError("CUDA out of memory")
+
+    jobs.run = boom
+    worker.work_once(client, local, jobs)
+    assert remote.get(ID)["state"] == "erro" and "CUDA" in remote.get(ID)["error"]
