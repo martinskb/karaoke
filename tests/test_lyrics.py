@@ -1,4 +1,4 @@
-from karaoke.lyrics import clean_title, parse_lrc, pick
+from karaoke.lyrics import clean_title, parse_lrc, pick, search_query
 
 
 def test_clean_title():
@@ -15,3 +15,9 @@ def test_pick_respects_duration():
     c = [{"synced": "x", "duration": 200}, {"synced": "y", "duration": 182}, {"synced": None, "duration": 180}]
     assert pick(c, 180)["synced"] == "y"
     assert pick(c, 100) is None
+
+
+def test_search_query_adds_artist_from_channel_only_when_title_lacks_it():
+    assert search_query("Lugar Ao Sol", "Charlie Brown Jr. - Topic") == "Charlie Brown Jr. Lugar Ao Sol"
+    assert search_query("Charlie Brown Jr - Lugar ao Sol", "Radar Records Oficial") == "Charlie Brown Jr Lugar ao Sol"
+    assert search_query("Adele Hello", "AdeleVEVO") == "Adele Hello"

@@ -103,7 +103,8 @@ def create_app(library, jobs) -> FastAPI:
 
     @app.get("/api/songs/{id}/lyrics")
     def find_lyrics(id: str, q: str = ""):
-        return lyrics.search_lyrics(q or lyrics.clean_title(song(id)["title"]))
+        meta = song(id)
+        return lyrics.search_lyrics(q or lyrics.search_query(meta["title"], meta["channel"]))
 
     @app.put("/api/songs/{id}/lyrics")
     def set_lyrics(id: str, new: NewLyrics):

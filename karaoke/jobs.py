@@ -61,7 +61,7 @@ class Jobs:
                 lib.update(id, state="separando")
                 self._gpu("separate", song)
 
-            query = lyrics.clean_title(meta["title"])
+            query = lyrics.search_query(meta["title"], meta.get("channel", ""))
             if not meta.get("art"):
                 try:
                     lib.update(id, art=lyrics.find_art(query))

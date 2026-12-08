@@ -12,6 +12,14 @@ def clean_title(title: str) -> str:
     return " ".join(title.split())
 
 
+def search_query(title: str, channel: str) -> str:
+    query = clean_title(title)
+    artist = re.sub(r"(?i)(\s*-\s*topic|vevo|\s+(oficial|official))$", "", channel).strip()
+    if re.search(r"\s[-–—|]\s", title) or artist.lower() in query.lower():
+        return query
+    return f"{artist} {query}"
+
+
 def parse_lrc(lrc: str) -> list:
     marks = []
     for row in lrc.splitlines():
