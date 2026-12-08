@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, shiftFrom } from "../web/sync.js";
+import { activeAt, fill, shiftFrom } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -19,4 +19,10 @@ test("shiftFrom move a linha clicada e as seguintes", () => {
 test("shiftFrom na primeira move tudo; para trás encurta a anterior", () => {
   assert.deepEqual(shiftFrom([line(5), line(10)], 0, 6).map((l) => l.start), [6, 11]);
   assert.equal(shiftFrom([line(5), line(10)], 1, 6)[0].end, 6);
+});
+
+test("fill enche a palavra ao longo da duração dela", () => {
+  const word = { start: 10, end: 12 };
+  assert.deepEqual([9, 10, 11, 12, 15].map((t) => fill(word, t)), [0, 0, 0.5, 1, 1]);
+  assert.equal(fill({ start: 10, end: 10 }, 10), 1);
 });

@@ -15,3 +15,9 @@ export function shiftFrom(lines, i, newStart) {
     return l;
   });
 }
+
+// fração já cantada de uma palavra (ou linha), de 0 a 1
+export function fill({ start, end }, t) {
+  if (end <= start) return t >= start ? 1 : 0;
+  return Math.min(1, Math.max(0, (t - start) / (end - start)));
+}

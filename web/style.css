@@ -23,7 +23,11 @@ footer > div { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: cente
 #seek { width: min(30rem, 60vw); }
 #words { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 1rem; }
 #current { font-size: clamp(2rem, 6vw, 5rem); font-weight: 700; line-height: 1.2; margin: 0; }
-#current .sung { color: #ffd54a; }
+#current span {
+  background: linear-gradient(90deg, #ffd54a var(--p, 0%), #eee var(--p, 0%));
+  background-clip: text;
+  color: transparent;
+}
 #next { font-size: clamp(1.2rem, 3vw, 2.5rem); opacity: .55; }
 #marks { flex: 1; overflow: auto; margin: 0 auto; width: min(50rem, 100%); }
 #marks button { width: 100%; background: none; color: inherit; border: 0; text-align: left; }

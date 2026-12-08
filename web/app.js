@@ -1,5 +1,5 @@
 import { createPlayer } from "./player.js";
-import { activeAt, shiftFrom } from "./sync.js";
+import { activeAt, fill, shiftFrom } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
 const STATES = {
@@ -144,12 +144,22 @@ $("#paste").onsubmit = (event) => {
 // ---------- cantar ----------
 
 let player, timing, songId, frame, drawn;
+let filling = []; // [span, palavra ou linha] da linha atual
+
+let loading = false;
 
 async function sing(song) {
+  if (loading || player) return; // dois cliques abririam dois tocadores
+  loading = true;
   say("Carregando áudio…");
-  const loaded = await api(`songs/${song.id}/timing`);
-  const created = await createPlayer(song.id);
-  [timing, player, songId, drawn] = [loaded, created, song.id, ""];
+  let loaded, created;
+  try {
+    loaded = await api(`songs/${song.id}/timing`);
+    created = await createPlayer(song.id);
+  } finally {
+    loading = false;
+  }
+  [timing, player, songId, drawn] = [loaded, created, song.id, null];
   say("");
   $("#songTitle").textContent = song.title;
   $("#art").style.backgroundImage = song.art ? `url(${JSON.stringify(song.art)})` : "";
@@ -175,25 +185,23 @@ function leave() {
 
 function tick() {
   const now = player.position();
-  const { line, word } = activeAt(timing, now);
-  const key = `${line}:${word}`;
-  if (key !== drawn) {
-    drawn = key;
-    draw(line, word);
+  const { line } = activeAt(timing, now);
+  if (line !== drawn) {
+    drawn = line;
+    draw(line);
   }
+  for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
   $("#seek").value = now;
   $("#time").textContent = `${minutes(now)} / ${minutes(player.duration)}`;
   $("#play").textContent = player.playing ? "Pausar" : "Tocar";
   frame = requestAnimationFrame(tick);
 }
 
-function draw(index, word) {
+function draw(index) {
   const line = timing.lines[index];
-  const parts = !line ? ["♪"]
-    : line.words.length
-      ? line.words.map((w, i) => el("span", { className: i <= word ? "sung" : "" }, w.text))
-      : [el("span", { className: "sung" }, line.text)];
-  $("#current").replaceChildren(...parts);
+  const items = !line ? [] : line.words.length ? line.words : [line];
+  filling = items.map((item) => [el("span", {}, item.text), item]);
+  $("#current").replaceChildren(...(line ? filling.map(([span]) => span) : ["♪"]));
   $("#next").textContent = timing.lines[index + 1]?.text ?? "";
   [...$("#marks").children].forEach((li, i) => li.classList.toggle("on", i === index));
 }
@@ -215,7 +223,7 @@ function setMarking(on) {
 }
 
 function save() {
-  drawn = "";
+  drawn = null;
   return api(`songs/${songId}/timing`, "PUT", timing);
 }
 
