@@ -15,8 +15,33 @@ def search(query: str) -> list:
     ]
 
 
+MAX_SECONDS = 900
+
+
+def url(id: str) -> str:
+    return f"https://www.youtube.com/watch?v={id}"  # quem chama já validou o id
+
+
+def info(id: str) -> dict:
+    with yt_dlp.YoutubeDL(BASE | {"noplaylist": True}) as ydl:
+        data = ydl.extract_info(url(id), download=False)
+    return {"id": id, "title": data.get("title") or "", "channel": data.get("channel") or data.get("uploader") or "",
+            "duration": data.get("duration")}
+
+
+def refuse(info: dict, **_):
+    """match_filter do yt-dlp: texto recusa o download, None aceita."""
+    if info.get("is_live") or not info.get("duration") or info["duration"] > MAX_SECONDS:
+        return "vídeo ao vivo, sem duração ou com mais de 15 minutos"
+    return None
+
+
 def download(id: str, dest: Path) -> Path:
-    opts = BASE | {"format": "bestaudio/best", "noplaylist": True, "outtmpl": str(dest / "source.%(ext)s")}
+    opts = BASE | {"format": "bestaudio/best", "noplaylist": True, "outtmpl": str(dest / "source.%(ext)s"),
+                   "match_filter": refuse, "max_filesize": 200 * 1024 * 1024}
     with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(f"https://www.youtube.com/watch?v={id}", download=True)
-        return Path(ydl.prepare_filename(info))
+        data = ydl.extract_info(url(id), download=True)
+        path = Path(ydl.prepare_filename(data))
+    if not path.exists():
+        raise ValueError(refuse(data) or "o download foi recusado (arquivo grande demais?)")
+    return path
