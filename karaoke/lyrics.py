@@ -53,8 +53,11 @@ def close_matches(candidates: list, duration: float) -> list:
 
 
 def find_art(query: str):
-    r = httpx.get("https://itunes.apple.com/search", params={"entity": "song", "limit": 1, "term": query},
+    r = httpx.get("https://itunes.apple.com/search", params={"entity": "song", "limit": 5, "term": query},
                   headers=HEADERS, timeout=20)
     r.raise_for_status()
-    results = r.json()["results"]
-    return results[0]["artworkUrl100"].replace("100x100", "600x600") if results else None
+    for hit in r.json()["results"]:
+        # capa de cover ou de homônimo é pior que a miniatura do vídeo
+        if re.search(rf"(?i)(?<!\w){re.escape(hit['artistName'])}(?!\w)", query):
+            return hit["artworkUrl100"].replace("100x100", "600x600")
+    return None

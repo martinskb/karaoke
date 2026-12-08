@@ -30,6 +30,10 @@ class NewLyrics(BaseModel):
     language: Language
 
 
+class NewTitle(BaseModel):
+    title: str = Field(max_length=300, pattern=r"\S")
+
+
 class Word(BaseModel):
     text: str
     start: Seconds
@@ -45,7 +49,7 @@ class Line(BaseModel):
 
 
 class Timing(BaseModel):
-    source: Literal["palavra", "linha", "espalhada"]
+    source: Literal["palavra", "linha", "espalhada", "ouvida"]
     offset: Seconds
     lines: list[Line]
 
@@ -104,6 +108,11 @@ def create_app(library, jobs, queue, lan=None) -> FastAPI:
         song(id)
         if not jobs.busy(id):
             jobs.add(id)
+
+    @app.put("/api/songs/{id}/title")
+    def rename(id: str, new: NewTitle):
+        song(id)
+        library.update(id, title=new.title.strip())
 
     @app.get("/api/songs/{id}/lyrics")
     def find_lyrics(id: str, q: str = ""):

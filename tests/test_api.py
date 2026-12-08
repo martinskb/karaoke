@@ -96,3 +96,11 @@ def test_melody_404_then_200(env):
     assert client.get(f"/api/songs/{ID}/melody").status_code == 404
     (lib.dir(ID) / "melody.json").write_text('{"hop": 0.02, "midi": [null, 60]}')
     assert client.get(f"/api/songs/{ID}/melody").json()["midi"] == [None, 60]
+
+
+def test_rename_song(env):
+    client, lib, _ = env
+    client.post("/api/songs", json=SONG)
+    assert client.put(f"/api/songs/{ID}/title", json={"title": "  Let It Rip "}).status_code == 200
+    assert lib.get(ID)["title"] == "Let It Rip"
+    assert client.put(f"/api/songs/{ID}/title", json={"title": "   "}).status_code == 422

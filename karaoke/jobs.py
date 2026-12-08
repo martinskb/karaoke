@@ -7,7 +7,7 @@ import sys
 import threading
 
 from karaoke import lyrics, romaji, youtube
-from karaoke.timing import choose, shifted
+from karaoke.timing import choose, shifted, spread, sung
 
 DONE = ("pronta", "sem_letra", "erro")
 log = logging.getLogger(__name__)
@@ -87,9 +87,10 @@ class Jobs:
             query = lyrics.search_query(meta["title"], meta.get("channel", ""))
             if not meta.get("art"):
                 try:
-                    lib.update(id, art=lyrics.find_art(query))
+                    art = lyrics.find_art(query)
                 except Exception:
-                    pass  # capa é enfeite
+                    art = None  # capa é enfeite
+                lib.update(id, art=art or f"https://i.ytimg.com/vi/{id}/mqdefault.jpg")
 
             # sincronia já feita (e talvez ajustada à mão) não é refeita
             if not lib.read_timing(id):
@@ -104,13 +105,14 @@ class Jobs:
                 ready = None
                 if japanese:
                     options, ready = self._japanese(options, found, meta["duration"])
-                if not options:
-                    lib.update(id, state="sem_letra")
-                    return
-
                 step("alinhando")
-                found = self._align(id, options, meta["language"], ready)
-                lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
+                if not options:  # nenhum banco tem: escreve o que ouvir
+                    if not self._listen(id, meta["language"]):
+                        lib.update(id, state="sem_letra")
+                        return
+                else:
+                    found = self._align(id, options, meta["language"], ready)
+                    lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
             lib.update(id, state="pronta", error=None)
         except Exception as e:
             detail = (getattr(e, "stderr", None) or str(e)).strip().splitlines()
@@ -124,6 +126,24 @@ class Jobs:
         for path in partial.glob("source.*"):
             path.replace(song / path.name)
         shutil.rmtree(partial)
+
+    def _hear(self, id: str, language: str):
+        """Roda o alinhador com o que houver na pasta (sem nada, ele transcreve)."""
+        song = self.library.dir(id)
+        self._gpu("align", song, language)
+        return json.loads((song / "align.json").read_text())
+
+    def _listen(self, id: str, language: str) -> bool:
+        song = self.library.dir(id)
+        (song / "candidates.json").unlink(missing_ok=True)
+        (song / "lines.txt").unlink(missing_ok=True)
+        result = self._hear(id, language)
+        heard = sung(result["lines"] or [], result["voiced"])
+        if not heard:
+            return False
+        timing = {"source": "ouvida", "offset": 0.0, "lines": heard}
+        self.library.write_timing(id, romaji.apply(timing, None) if language == "ja" else timing)
+        return True
 
     def _japanese(self, options: list, found: list, duration: float):
         """(letras em japonês para marcar o tempo, linhas do romaji pronto para mostrar)."""
@@ -157,9 +177,15 @@ class Jobs:
             if not texts:
                 raise ValueError("letra vazia")
             (song / "lines.txt").write_text("\n".join(texts))
-        self._gpu("align", song, language)
-        result = json.loads((song / "align.json").read_text())
+        result = self._hear(id, language)
         found, lrc = options[0], None
+        if not synced and not romaji.has_japanese(found["plain"]):
+            # texto sem tempos: casa com o que foi ouvido, mais firme que forçar a música inteira
+            untimed = [{"text": t, "start": 0.0, "end": 0.0} for t in texts]
+            moved = romaji.transfer(sung(result["lines"] or [], result["voiced"]), untimed)
+            self.library.write_timing(id, {"source": "palavra" if moved else "espalhada", "offset": 0.0,
+                                           "lines": moved or spread(texts, result["voiced"])})
+            return found
         if synced:
             found, lrc = synced[result.get("choice") or 0]
             lrc = shifted(lrc, result.get("shift", 0.0))

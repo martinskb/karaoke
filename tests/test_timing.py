@@ -98,3 +98,8 @@ def test_window_follows_the_voice_past_an_early_end_mark():
     voiced = [[26.55, 40.1], [40.85, 45.05], [46.6, 55.0]]
     assert timing.windows(lrc, voiced)[0]["end"] == 44.85
     assert timing.windows(lrc, [[36.0, 40.0]])[0]["end"] == 40.87  # solo depois: fica a marca
+
+
+def test_words_heard_where_nobody_sings_are_dropped():
+    lines = [_line((1.0, 2.0)), _line((50.0, 51.0))]
+    assert timing.sung(lines, [[0.0, 10.0]]) == lines[:1]

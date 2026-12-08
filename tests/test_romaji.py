@@ -35,3 +35,12 @@ def test_ready_romaji_takes_the_times_even_with_other_line_breaks():
 def test_ready_romaji_of_another_song_is_refused():
     converted = [romaji.romanize_line(timed("君の名前を呼ぶよ"))]
     assert romaji.transfer(converted, [{"text": "Taigi meibun ni shibirekirashita", "start": 0, "end": 5}]) is None
+
+
+def test_untimed_text_line_that_was_not_heard_sits_between_its_neighbours():
+    heard = [{"text": "um dois", "start": 10.0, "end": 12.0, "words": []},
+             {"text": "tres quatro", "start": 20.0, "end": 22.0, "words": []}]
+    pasted = [{"text": t, "start": 0.0, "end": 0.0} for t in ("um dois", "xyz", "tres quatro")]
+    lines = romaji.transfer(heard, pasted)
+    assert [(l["start"], l["end"]) for l in lines] == [(10.0, 12.0), (12.0, 20.0), (20.0, 22.0)]
+    assert lines[1]["words"] == []

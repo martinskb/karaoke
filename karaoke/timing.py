@@ -52,6 +52,11 @@ def windows(lrc: list, voiced: list = ()) -> list:
     return result
 
 
+def sung(lines: list, voiced: list) -> list:
+    """Só o que foi ouvido onde há voz: no instrumental o modelo às vezes inventa."""
+    return [line for line in lines if any(line["start"] < e and line["end"] > s for s, e in voiced)]
+
+
 def squashed(words: list) -> int:
     """Palavras sem duração: o alinhador desistiu e empilhou tudo num instante."""
     return sum(w["end"] - w["start"] < 0.05 for w in words)

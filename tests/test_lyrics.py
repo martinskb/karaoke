@@ -30,3 +30,13 @@ def test_video_jargon_does_not_reach_the_lyrics_search():
     assert lyrics.search_query(title, "LiSA Official YouTube") == "LiSA ADAMAS"
     assert lyrics.search_query("YOASOBI「アイドル」Official Music Video", "Ayase / YOASOBI") == "YOASOBI アイドル"
     assert lyrics.clean_title("Banda - Clipe Oficial Da Vida") == "Banda Da Vida"
+
+
+def test_cover_art_only_when_the_artist_is_the_one_asked_for(monkeypatch):
+    class Reply:
+        def raise_for_status(self): pass
+        def json(self): return {"results": [{"artistName": "Mr Dooves", "artworkUrl100": "http://a/100x100.jpg"}]}
+
+    monkeypatch.setattr(lyrics.httpx, "get", lambda *a, **k: Reply())
+    assert lyrics.find_art("Beyblade Metal Fusion Opening") is None
+    assert lyrics.find_art("mr dooves Beyblade") == "http://a/600x600.jpg"

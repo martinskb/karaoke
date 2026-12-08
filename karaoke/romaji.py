@@ -88,7 +88,7 @@ def transfer(converted: list, ready: list) -> list | None:
         words[n].append((word, times))
     # linha sem nenhuma letra achada: usa o tempo dela, corrigido pela diferença das outras
     shifts = [times[0][0] - ready[n]["start"] for n, line in enumerate(words) for _, times in line[:1] if times]
-    shift = median(shifts)
+    shift = median(shifts) if shifts else 0.0
 
     lines, previous = [], 0.0
     for n, line in enumerate(words):
@@ -109,6 +109,13 @@ def transfer(converted: list, ready: list) -> list | None:
         lines.append({"text": " ".join(w for w, _ in line), "start": round(start, 3), "end": round(end, 3),
                       "words": timed})
         previous = max(previous, start)
+    # texto sem tempos próprios: a linha não ouvida ocupa o vão entre as vizinhas
+    if not any(line["end"] for line in ready):
+        for i, line in enumerate(lines):
+            if not line["words"]:
+                before = lines[i - 1]["end"] if i else 0.0
+                after = next((l["start"] for l in lines[i + 1:] if l["words"]), before + 3.0)
+                line["start"], line["end"] = before, max(after, before)
     return lines
 
 

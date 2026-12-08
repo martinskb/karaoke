@@ -16,6 +16,7 @@ const ORIGINS = {
   palavra: "Sincronia palavra por palavra",
   linha: "Sincronia por linha (o alinhamento falhou)",
   espalhada: "Sincronia estimada: use Marcar",
+  ouvida: "Letra ouvida pelo app: pode ter erros, dá para colar a certa",
 };
 
 // Texto de fora (títulos, letras) só entra por textContent/append.
@@ -108,7 +109,12 @@ function songRow(song) {
   }));
   if (song.state === "erro") row.append(button("Tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
   if (idle) {
-    row.append(button("Trocar letra", () => openLyrics(song)), button("Apagar", async () => {
+    row.append(button("Trocar letra", () => openLyrics(song)), button("Renomear", async () => {
+      const title = prompt("Nome da música", song.title)?.trim();
+      if (!title) return;
+      await api(`songs/${song.id}/title`, "PUT", { title });
+      await refresh();
+    }), button("Apagar", async () => {
       if (!confirm(`Apagar "${song.title}"?`)) return;
       await api(`songs/${song.id}`, "DELETE");
       await refresh();

@@ -8,6 +8,7 @@ import numpy as np
 import soundfile as sf
 import stable_whisper
 
+from karaoke.romaji import has_japanese
 from karaoke.timing import best_fit, repair, shifted, windows
 
 
@@ -45,8 +46,10 @@ def main(song: Path, language: str):
         choice, shift = best_fit(candidates, voiced)
         segments = windows(shifted(candidates[choice], shift), voiced)
         result = model.align_words(lead, segments, language=language, regroup=False)  # 1 segmento = 1 linha
-    else:
+    elif (song / "lines.txt").exists() and has_japanese((song / "lines.txt").read_text()):
         result = model.align(lead, (song / "lines.txt").read_text(), language=language, original_split=True)
+    else:  # sem letra, ou texto sem tempos: transcreve
+        result = model.transcribe(lead, language=language, condition_on_previous_text=False)
     lines = None
     if result is not None:
         lines = [

@@ -50,7 +50,7 @@ def test_full_run(env):
     assert lib.read_timing(ID)["source"] == "linha"
 
 
-def test_lyrics_site_down_leaves_sem_letra(env):
+def test_nothing_heard_and_no_lyrics_leaves_sem_letra(env):
     lib, jobs, _, mp = env
     mp.setattr(jobs_mod.lyrics, "search_lyrics", raiser(httpx.ConnectError("off")))
     jobs.process(ID)
@@ -61,7 +61,7 @@ def test_art_failure_is_not_fatal(env):
     lib, jobs, _, mp = env
     mp.setattr(jobs_mod.lyrics, "find_art", raiser(httpx.ConnectError("off")))
     jobs.process(ID)
-    assert (lib.get(ID)["state"], lib.get(ID)["art"]) == ("pronta", None)
+    assert (lib.get(ID)["state"], lib.get(ID)["art"]) == ("pronta", f"https://i.ytimg.com/vi/{ID}/mqdefault.jpg")
 
 
 def test_gpu_failure_sets_erro(env):
@@ -204,3 +204,40 @@ def test_japanese_aligns_on_japanese_and_shows_the_ready_romaji(env):
     assert [c[0]["text"] for c in aligned] == ["君の名前"]
     timing = lib.read_timing(ID)
     assert (timing["source"], timing["lines"][0]["text"]) == ("palavra", "Kimi no namae")
+
+
+def hear(lib, jobs, sentence):
+    """GPU de mentira que "ouve" uma palavra por segundo."""
+    words = [{"text": " " + w, "start": 10.0 + i, "end": 11.0 + i, "probability": 0.9}
+             for i, w in enumerate(sentence.split())]
+    heard = [{"text": sentence, "start": 10.0, "end": words[-1]["end"], "words": words}]
+
+    def run(cmd, **kwargs):
+        song = lib.dir(ID)
+        if cmd[2].endswith("align"):
+            (song / "align.json").write_text(json.dumps({"lines": heard, "voiced": [[9.0, 30.0]]}))
+        elif cmd[2].endswith("separate"):
+            for name in ("instrumental", "lead", "backing"):
+                (song / f"{name}.flac").write_text("x")
+
+    jobs.run = run
+
+
+def test_without_lyrics_anywhere_the_app_writes_what_it_hears(env):
+    lib, jobs, _, mp = env
+    mp.setattr(jobs_mod.lyrics, "search_lyrics", lambda q: [])
+    hear(lib, jobs, "deixa a fera girar")
+    jobs.process(ID)
+    timing = lib.read_timing(ID)
+    assert lib.get(ID)["state"] == "pronta", lib.get(ID)["error"]
+    assert (timing["source"], timing["lines"][0]["text"]) == ("ouvida", "deixa a fera girar")
+
+
+def test_pasted_text_is_shown_with_the_heard_times(env):
+    lib, jobs, _, _ = env
+    lib.update(ID, lyrics={"synced": None, "plain": "Deixa a fera\nGirar!", "name": "colada"})
+    hear(lib, jobs, "deixa a feira girar")  # uma palavra ouvida errado
+    jobs.process(ID)
+    timing = lib.read_timing(ID)
+    assert timing["source"] == "palavra", lib.get(ID)["error"]
+    assert [(l["text"], l["start"]) for l in timing["lines"]] == [("Deixa a fera", 10.0), ("Girar!", 13.0)]
