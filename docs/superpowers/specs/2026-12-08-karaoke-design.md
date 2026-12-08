@@ -71,3 +71,24 @@ Cada etapa funciona sozinha e ganha seu próprio plano.
 
 ## Fica a cargo de quem constrói
 Nomes dos modelos exatos, formato dos arquivos, valores de tolerância, layout provisório.
+
+## Etapa 3: fila pelo celular, visual e ajustes (aprovado em conversa)
+
+### Fila
+- O celular lê o QR code no mesmo Wi-Fi, diz o nome uma vez, busca e entra na fila.
+- O PC mostra o próximo; alguém aperta para começar. Cada um só tira a própria música.
+- Apagar músicas, trocar letra e ajustar sincronia só no PC.
+
+### Visual "Encarte" (escolhido entre Encarte e Cancioneiro)
+- A capa de cada música pinta a tela; quase nada em volta. Simples, limpo, sem cara genérica.
+- Letra grande alinhada à esquerda; controles somem enquanto toca.
+
+### Auxílios liga/desliga
+- Botão "Ajustes": guia de tom, ponteiro, nota, contagem, próxima frase, capa de fundo, volumes, ajuste de letra, repetir trecho.
+- Atalhos "Só cantar" e "Treino". A escolha fica salva no navegador.
+
+### Segurança (modo rede)
+- Opcional: só com `--rede`. Sem isso, continua só no PC.
+- PC (loopback) é o anfitrião; qualquer outro aparelho é convidado, negado por padrão fora de uma lista curta.
+- Convidado precisa do código da sessão do QR (novo a cada execução). Sem HTTPS: aceito para rede de casa.
+- Limites: 3 músicas pendentes por aparelho, 20 na fila, 10 buscas por minuto por IP, vídeo de até 15 min conferido no servidor.
