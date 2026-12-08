@@ -35,6 +35,9 @@ class Jobs:
     def _ready(self, id: str) -> bool:
         return self.library.get(id)["state"] == "pronta" and self.library.read_timing(id) is not None
 
+    def pending(self) -> int:
+        return len(self._pending)
+
     def busy(self, id: str) -> bool:
         return id in self._pending
 

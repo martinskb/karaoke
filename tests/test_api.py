@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from karaoke.app import create_app
 from karaoke.library import Library
+from karaoke.queue import Queue
 
 ID = "abcdefghijk"
 SONG = {"id": ID, "title": "T", "channel": "C", "duration": 100, "language": "pt"}
@@ -23,7 +24,8 @@ class FakeJobs:
 def env(tmp_path):
     lib = Library(tmp_path)
     jobs = FakeJobs(lib)
-    return TestClient(create_app(lib, jobs), base_url="http://127.0.0.1:8000"), lib, jobs
+    app = create_app(lib, jobs, Queue(tmp_path / "queue.json"))
+    return TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5000)), lib, jobs
 
 
 def test_add_twice_is_one_song_one_job(env):

@@ -1,0 +1,109 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from karaoke import guest as guest_mod
+from karaoke.app import create_app
+from karaoke.library import Library
+from karaoke.queue import Queue
+
+ID = "abcdefghijk"
+LAN = {"ip": "192.168.3.2", "code": "codigo-da-sessao"}
+VIDEO = {"id": ID, "title": "Do servidor", "channel": "C", "duration": 100}
+
+
+class FakeJobs:
+    def __init__(self):
+        self.added = []
+
+    def add(self, id):
+        self.added.append(id)
+
+    def busy(self, id):
+        return False
+
+    def pending(self):
+        return len(self.added)
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    lib, jobs = Library(tmp_path / "songs"), FakeJobs()
+    app = create_app(lib, jobs, Queue(tmp_path / "queue.json"), lan=LAN)
+    monkeypatch.setattr(guest_mod.youtube, "info", lambda id: VIDEO | {"id": id})
+    monkeypatch.setattr(guest_mod.youtube, "search", lambda q: [VIDEO])
+
+    def client(ip="192.168.3.50", code="codigo-da-sessao"):
+        c = TestClient(app, base_url="http://192.168.3.2:8000", client=(ip, 5000))
+        if code:
+            c.get(f"/entrar?c={code}", follow_redirects=False)
+        return c
+
+    host = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5000))
+    return client, host, lib, jobs
+
+
+@pytest.mark.parametrize("code", [None, "errado"])
+def test_without_the_session_code_nothing_opens(env, code):
+    client, _, _, _ = env
+    assert client(code=code).get("/api/queue").status_code == 403
+
+
+@pytest.mark.parametrize("method,path", [
+    ("get", "/api/songs"), ("delete", f"/api/songs/{ID}"), ("get", f"/api/songs/{ID}/audio/lead"),
+    ("get", "/docs"), ("get", "/openapi.json"), ("get", "/"), ("get", "/app.js"), ("get", "/api/room"),
+    ("get", "/fonts/../index.html"), ("put", f"/api/songs/{ID}/timing"),
+])
+def test_guest_is_denied_by_default(env, method, path):
+    client, _, _, _ = env
+    assert getattr(client(), method)(path).status_code == 403
+
+
+def test_forwarded_header_does_not_make_a_host(env):
+    client, _, _, _ = env
+    assert client().get("/api/songs", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+
+
+def test_queue_uses_server_metadata_and_shares_one_preparation(env):
+    client, host, lib, jobs = env
+    bia, leo = client(), client("192.168.3.51")
+    assert bia.post("/api/queue", json={"song_id": ID, "name": "Bia", "title": "mentira"}).status_code == 200
+    assert leo.post("/api/queue", json={"song_id": ID, "name": "Leo"}).status_code == 200
+    assert lib.get(ID)["title"] == "Do servidor" and jobs.added == [ID]
+    got = leo.get("/api/queue").json()
+    assert [(i["name"], i["mine"], i["title"]) for i in got] == [("Bia", False, "Do servidor"), ("Leo", True, "Do servidor")]
+    assert leo.delete(f"/api/queue/{got[0]['item']}").status_code == 404
+    assert leo.delete(f"/api/queue/{got[1]['item']}").status_code == 200
+    host.delete(f"/api/songs/{ID}")
+    assert host.get("/api/queue").json() == []
+
+
+@pytest.mark.parametrize("body", [{"song_id": "..", "name": "Bia"}, {"song_id": ID, "name": "   "}, {"song_id": ID, "name": "x" * 31}])
+def test_bad_queue_input(env, body):
+    client, _, _, _ = env
+    assert client().post("/api/queue", json=body).status_code == 422
+
+
+def test_long_video_is_refused_and_leaves_no_trace(env, monkeypatch):
+    client, host, lib, _ = env
+    monkeypatch.setattr(guest_mod.youtube, "info", lambda id: VIDEO | {"duration": 901})
+    assert client().post("/api/queue", json={"song_id": ID, "name": "Bia"}).status_code == 422
+    assert lib.list() == [] and host.get("/api/queue").json() == []
+
+
+def test_search_rate_limit(env):
+    client, _, _, _ = env
+    bia = client()
+    codes = [bia.get("/api/search?q=x").status_code for _ in range(11)]
+    assert codes == [200] * 10 + [429]
+
+
+def test_foreign_origin_is_still_blocked(env):
+    client, _, _, _ = env
+    r = client().post("/api/queue", json={"song_id": ID, "name": "Bia"}, headers={"Origin": "http://evil.example"})
+    assert r.status_code == 403
+
+
+def test_room_only_in_lan_mode(env, tmp_path):
+    _, host, _, _ = env
+    room = host.get("/api/room").json()
+    assert room["url"] == "http://192.168.3.2:8000/entrar?c=codigo-da-sessao" and room["qr"].startswith("data:image/svg")

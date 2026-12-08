@@ -7,6 +7,7 @@ dependencies = [
     "audioread>=3.1.0",
     "fastapi",
     "httpx",
+    "segno>=1.6.6",
     "stable-ts",
     "torchcrepe>=0.0.24",
     "uvicorn",

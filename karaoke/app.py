@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from karaoke import lyrics, youtube
+from karaoke import guest, lyrics, youtube
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 Language = Literal["pt", "en"]
@@ -50,8 +50,9 @@ class Timing(BaseModel):
     lines: list[Line]
 
 
-def create_app(library, jobs) -> FastAPI:
+def create_app(library, jobs, queue, lan=None) -> FastAPI:
     app = FastAPI()
+    guest.add_gate(app, lan)
 
     @app.middleware("http")
     async def same_origin(request: Request, call_next):
@@ -60,9 +61,11 @@ def create_app(library, jobs) -> FastAPI:
             return JSONResponse({"detail": "origem recusada"}, status_code=403)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-cache"
+        response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    hosts = ["127.0.0.1", "localhost", *([lan["ip"]] if lan else [])]
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     def song(id: str) -> dict:
         try:
@@ -94,6 +97,7 @@ def create_app(library, jobs) -> FastAPI:
         if jobs.busy(id):
             raise HTTPException(409, "ainda processando")
         library.delete(id)
+        queue.drop_song(id)
 
     @app.post("/api/songs/{id}/retry")
     def retry(id: str):
@@ -144,6 +148,8 @@ def create_app(library, jobs) -> FastAPI:
         if not path.exists():
             raise HTTPException(404, "áudio ainda não existe")
         return FileResponse(path, media_type="audio/flac")
+
+    guest.add_routes(app, library, jobs, queue, lan)
 
     if WEB.exists():
         app.mount("/", StaticFiles(directory=WEB, html=True))
