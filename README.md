@@ -1,19 +1,124 @@
 # Karaokê
 
+Karaokê caseiro a partir de vídeos do YouTube. Escolha uma música: o computador separa as vozes,
+sincroniza a letra e toca. Com o microfone ligado, ele dá nota enquanto você canta. Os celulares
+pedem músicas por QR code, e a TV toca com um app para Fire Stick. Interface em português.
+
+- Letra palavra por palavra, em português, inglês e japonês (com romaji)
+- Pontuação em tempo real e ajudas de treino (guia de afinação, repetir trecho)
+- Fila pelo celular, sem instalar nada
+- Tela de TV controlada pelo controle remoto, com voz guia que liga e desliga
+- Dois jeitos de rodar: **só o computador**, ou com um **servidor sempre ligado**
+
+## O que precisa
+
+| | |
+|---|---|
+| Computador | Linux, placa NVIDIA (testado com 6 GB), 8 GB de RAM ou mais |
+| Programas | [uv](https://docs.astral.sh/uv/) e `ffmpeg` |
+| TV (opcional) | Fire TV Stick com Fire OS (o modelo com Vega OS não serve) |
+| Servidor (opcional) | qualquer máquina com Docker (por exemplo, Umbrel com Portainer) |
+
+A primeira música baixa os modelos (alguns GB) e demora. Na bateria o preparo fica bem mais lento.
+Com 8 GB de RAM a folga é pequena: feche programas pesados enquanto uma música é preparada, e tenha
+swap em disco (zram não aumenta a memória).
+
+## Só o computador
+
 ```bash
 uv run python -m karaoke
 ```
 
-Abra http://127.0.0.1:8000. Precisa de `ffmpeg` instalado e de uma placa NVIDIA.
-A primeira música baixa os modelos (alguns GB). Na bateria o preparo fica bem mais lento.
+Abra http://127.0.0.1:8000, busque a música e clique em **Cantar**. Nesse modo nada sai do computador.
 
-Testes:
+Para celulares e TVs entrarem (mesmo Wi-Fi):
+
+```bash
+uv run python -m karaoke --rede
+```
+
+Com firewall ligado, libere a porta para a rede de casa (troque a faixa pela sua):
+
+```bash
+sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp
+```
+
+`scripts/karaoke.sh` faz isso e abre o navegador; dá para criar um atalho no menu apontando para ele.
+
+**Treino:** em "Cantar", clique em "Ligar microfone", use fone e faça "Calibrar" uma vez por
+microfone. O botão "Ajustes" liga e desliga cada ajuda ("Só cantar" ou "Treino").
+
+## TV com Fire Stick
+
+No stick, libere as opções de desenvolvedor (Minha Fire TV > Sobre: clique 7 vezes no nome do
+aparelho) e ligue a **Depuração ADB**. No computador, instale um JDK 17, o `adb` e o Android SDK
+(build-tools e uma plataforma, em `~/Android/Sdk`).
+
+```bash
+fire/instalar.sh IP-DO-STICK NOME-DA-TELA
+```
+
+Por exemplo, `fire/instalar.sh 192.168.1.50 sala`. Na primeira vez, aceite o aviso na TV e rode de
+novo. Cada tela tem a própria fila e o próprio QR code.
+
+Sem servidor, o computador precisa estar ligado com `--rede` para a TV funcionar, e de preferência
+com IP fixo no roteador: o endereço fica gravado no stick.
+
+**Controle:** setas escolhem, **OK** toca e pausa, seta direita pula, seta para cima liga a voz
+guia, **Voltar** sai.
+
+Para ver a tela de TV no navegador do próprio computador: `http://localhost:8000/tv.html?tela=sala`.
+
+## Com servidor (opcional)
+
+O servidor (a "ponte") guarda as músicas e a fila e atende celulares e TVs. O computador só precisa
+ligar para preparar música nova ou para cantar com nota. A ponte não usa placa de vídeo e cabe em
+máquina fraca (testada num Celeron com 4 GB).
+
+1. Gere o arquivo, com o IP do servidor:
+
+   ```bash
+   uv run python ponte/pacote.py 192.168.1.10
+   ```
+
+   Sai `dist/pilha.yml`, um compose com o código e a **chave da casa dentro: não compartilhe**.
+2. No Portainer: **Stacks > Add stack**, nome `karaoke`, método **Upload**, escolha o arquivo e
+   **Deploy the stack**. Sem Portainer: `docker compose -f pilha.yml up -d --build` no servidor.
+3. Leve as músicas já prontas e ligue este computador à ponte:
+
+   ```bash
+   uv run python -m karaoke --migrar http://192.168.1.10:8420
+   ```
+
+4. Daí em diante, `scripts/karaoke.sh` usa o servidor. Instale (ou reinstale) os sticks para
+   apontarem para ele.
+
+**Atualizar:** gere de novo e, na pilha, troque o conteúdo e **Update the stack**. As músicas ficam
+no volume. Se copiar o arquivo por um editor, reabra-o antes, para não copiar a versão antiga.
+
+**Voltar a usar só o computador:** apague `data-computador/ponte` e reinstale os sticks. Músicas
+preparadas depois da mudança ficam no servidor.
+
+## Como a letra é encontrada
+
+1. Procura letra sincronizada em bancos públicos ([LRCLIB](https://lrclib.net)).
+2. Alinha cada palavra com a voz separada.
+3. Se nenhum banco tiver a música, escreve o que ouvir. Pode errar: use **letra** para colar a certa.
+
+A separação de vozes é automática e costuma sair limpa, mas coros e gritos às vezes ficam nos vocais
+de apoio, que tocam junto com o instrumental.
+
+## Segurança
+
+Feito para rede de casa, em HTTP sem criptografia: não exponha à internet. Convidado do QR só busca,
+pede e tira o próprio pedido (o código vence em 6 horas e pode ser desligado). A TV só vê, toca e
+pula. Apagar, renomear e trocar letra, só no computador do karaokê.
+
+## Desenvolvimento
 
 ```bash
 uv run pytest && node --test tests/*.test.mjs
 ```
-
-Treino: em "Cantar", clique em "Ligar microfone", use fone e "Calibrar" uma vez por microfone.
 
 Prova da pontuação com a voz original (deve dar 85 ou mais, zero no silêncio):
 
@@ -21,67 +126,7 @@ Prova da pontuação com a voz original (deve dar 85 ou mais, zero no silêncio)
 node tests/selfcheck.mjs data/songs/<id>
 ```
 
-Ajustes: no palco, o botão "Ajustes" liga e desliga cada ajuda ("Só cantar" ou "Treino").
+## Aviso
 
-Fila pelo celular (mesmo Wi-Fi):
-
-```bash
-uv run python -m karaoke --rede
-```
-
-A tela do PC mostra um QR code. Com o firewall ligado, libere a porta para a rede de casa:
-
-```bash
-sudo ufw allow from 192.168.3.0/24 to any port 8000 proto tcp
-```
-
-Use só em rede de confiança: o tráfego é HTTP, sem criptografia.
-
-Dividido em dois (ponte guarda e entrega; computador prepara), para a futura instalação no Umbrel:
-
-```bash
-uv run python -m karaoke --ponte --porta 8100 --dados /tmp/ponte
-```
-
-```bash
-uv run python -m karaoke --computador http://127.0.0.1:8100
-```
-
-A ponte cria o arquivo `chave` na pasta de dados dela; copie para `data-computador/chave`.
-
-## Karaokê no Umbrel
-
-O Umbrel guarda as músicas e a fila; o notebook prepara as novas. Uma vez só:
-
-1. Gere o arquivo: `uv run python ponte/pacote.py` (cria `dist/pilha.yml`, com o código e a
-   chave da casa: não compartilhe).
-2. No Portainer do Umbrel (porta 9000): **Stacks > Add stack**, nome `karaoke`, método
-   **Upload**, escolha `dist/pilha.yml`.
-3. **Deploy the stack** (a primeira vez leva alguns minutos).
-4. Leve as músicas já prontas: `uv run python -m karaoke --migrar http://192.168.3.69:8420`.
-   A partir daí o atalho **Karaokê** usa o Umbrel.
-
-Para atualizar a ponte: gere de novo e, na pilha, cole o arquivo novo e **Update the stack**. As músicas ficam no
-volume. Para voltar a usar só o notebook, apague `data-computador/ponte`.
-
-## Tela da TV
-
-Cada tela tem a sua fila e o seu QR code. No navegador do notebook (com o atalho ligado):
-`http://localhost:8000/tv.html?tela=sala`.
-
-Para uma TV, o link com a chave dela (não compartilhe) sai de:
-`uv run python -m karaoke --tv sala`
-
-Controle: setas escolhem, **OK** toca e pausa, seta direita pula, seta para cima liga a voz
-guia, **Voltar** sai. As músicas já prontas ganham o áudio da TV na primeira vez que o
-notebook ligar depois da atualização.
-
-## App do Fire Stick
-
-No stick, ligue a **Depuração ADB** (Minha Fire TV > Opções do desenvolvedor). No notebook,
-com Java e o kit do Android:
-
-`fire/instalar.sh IP-DO-STICK NOME-DA-TELA` (ex.: `fire/instalar.sh 192.168.3.7 tv3`)
-
-O app só abre a tela da TV; o link com a chave dela é gravado na instalação. Depois de mudar o
-app, `fire/gerar.sh` gera de novo. A chave de assinatura fica em `data-computador/`.
+Para uso pessoal. Baixar vídeos pode contrariar os termos do YouTube, e músicas e letras têm donos;
+o projeto não distribui nenhuma. A fonte da interface é a Bricolage Grotesque (SIL Open Font License).
