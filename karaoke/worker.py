@@ -6,7 +6,7 @@ import time
 from karaoke.bridge import FILES, sha256
 
 log = logging.getLogger(__name__)
-BEAT = 30  # s
+BEAT = 5  # s
 
 
 def work_once(client, library, jobs) -> bool:
@@ -45,12 +45,17 @@ def work_once(client, library, jobs) -> bool:
     client.post(f"{base}/vivo", json={"state": "fila"})
     heart = threading.Thread(target=beat, daemon=True)
     heart.start()
-    try:
+    try:  # o sinal segue até o envio terminar
         jobs.process(id)
+        _send(client, library, id, theirs)
     finally:
         stop.set()
         heart.join()
+    return True
 
+
+def _send(client, library, id, theirs):
+    folder, base = library.dir(id), f"/api/computador/{id}"
     for name in FILES:
         path = folder / name
         if not path.exists() or theirs.get(name) == sha256(path):
@@ -63,7 +68,6 @@ def work_once(client, library, jobs) -> bool:
     result = client.post(f"{base}/pronto", json={k: done.get(k) for k in ("state", "error", "lyrics", "art")})
     if result.status_code != 410:  # apagada enquanto preparava: tudo bem
         result.raise_for_status()
-    return True
 
 
 def run(client, library, jobs, idle: float = 10):

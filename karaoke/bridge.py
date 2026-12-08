@@ -23,7 +23,7 @@ def sha256(path) -> str:
 class Dispatch:
     """Mesmo contrato do Jobs (add, busy, pending, start), mas quem trabalha é outro."""
 
-    def __init__(self, library, lease: float = 600, clock=time.monotonic):
+    def __init__(self, library, lease: float = 90, clock=time.monotonic):
         self.library, self.lease, self.clock = library, lease, clock
         self._jobs = {}  # id -> fim da reserva (0 = esperando)
         self._lock = threading.RLock()
