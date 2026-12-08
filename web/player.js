@@ -61,6 +61,9 @@ export async function createPlayer(id) {
       pausedAt = Math.max(0, Math.min(seconds, duration));
       if (playing) play();
     },
+    get ended() {
+      return clock() >= duration; // position() desconta a saída e nunca chega lá
+    },
     get playing() {
       return sources.length > 0 && clock() < duration;
     },

@@ -247,8 +247,9 @@ function nudge(seconds) {
 }
 
 function toggle() {
+  if ($("#calibrate").disabled) return; // a música tocaria por cima dos bipes
   if (player.playing) return player.pause();
-  if (player.position() >= player.duration - 0.1) resetScore(); // recomeçar zera
+  if (player.ended) resetScore(); // recomeçar zera
   player.play();
 }
 
@@ -286,7 +287,7 @@ function train(now) {
     trail.push({ t, note });
     trail = trail.filter((p) => p.t > t - 3 && p.t <= t);
   }
-  if (mic && !ended && now >= player.duration - 0.2) {
+  if (mic && !ended && player.ended) {
     ended = true;
     showScore();
   }
@@ -337,8 +338,10 @@ $("#calibrate").onclick = async () => {
   player.pause();
   say("Diga \"tá\" junto com cada um dos 6 bipes.");
   $("#calibrate").disabled = true;
+  const [usedMic, usedPlayer] = [mic, player];
   try {
     const seconds = await calibrate(player.context, mic);
+    if (mic !== usedMic || player !== usedPlayer) return; // saiu ou desligou no meio
     if (seconds === null) return say("Não ouvi os \"tá\" suficientes. Tente de novo, mais perto do microfone.");
     $("#latency").value = Math.max(0, Math.round(seconds * 1000));
     saveLatency();

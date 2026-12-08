@@ -142,3 +142,38 @@ def test_backfill_keeps_adjusted_timing(env):
     assert calls == ["pitch"]
     assert lib.read_timing(ID)["offset"] == 2.5
     assert lib.get(ID)["state"] == "pronta"
+
+
+def old_ready_song(lib):
+    for name in ("instrumental.flac", "lead.flac", "backing.flac", "source.webm"):
+        (lib.dir(ID) / name).write_text("x")
+    lib.update(ID, state="pronta", lyrics=LYRICS)
+    lib.write_timing(ID, {"source": "palavra", "offset": 2.5, "lines": []})
+
+
+def test_backfill_never_takes_the_song_offline(env):
+    lib, jobs, _, _ = env
+    old_ready_song(lib)
+    seen = []
+    jobs.run = lambda cmd, **kw: seen.append(lib.get(ID)["state"])
+    jobs.add(ID)
+    seen.append(lib.get(ID)["state"])
+    jobs.process(ID)
+    assert set(seen) == {"pronta"}
+
+
+@pytest.mark.parametrize("old", [True, False])
+def test_melody_failure_still_leaves_the_song_singable(env, old):
+    lib, jobs, _, _ = env
+    if old:
+        old_ready_song(lib)
+    inner = jobs.run
+
+    def run(cmd, **kwargs):
+        if cmd[2].endswith("pitch"):
+            raise subprocess.CalledProcessError(1, cmd, stderr="CUDA out of memory")
+        inner(cmd, **kwargs)
+
+    jobs.run = run
+    jobs.process(ID)
+    assert lib.get(ID)["state"] == "pronta"

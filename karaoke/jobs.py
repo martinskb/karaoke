@@ -1,4 +1,5 @@
 import json
+import logging
 import queue
 import shutil
 import subprocess
@@ -9,6 +10,7 @@ from karaoke import lyrics, youtube
 from karaoke.timing import choose, shifted
 
 DONE = ("pronta", "sem_letra", "erro")
+log = logging.getLogger(__name__)
 
 
 class Jobs:
@@ -26,8 +28,12 @@ class Jobs:
             if id in self._pending:
                 return
             self._pending.add(id)
-        self.library.update(id, state="fila", error=None)
+        if not self._ready(id):  # atualizar só a melodia não tira a música do ar
+            self.library.update(id, state="fila", error=None)
         self._queue.put(id)
+
+    def _ready(self, id: str) -> bool:
+        return self.library.get(id)["state"] == "pronta" and self.library.read_timing(id) is not None
 
     def busy(self, id: str) -> bool:
         return id in self._pending
@@ -56,15 +62,24 @@ class Jobs:
         lib = self.library
         try:
             meta, song = lib.get(id), lib.dir(id)
+            ready = self._ready(id)
+
+            def step(state):
+                if not ready:
+                    lib.update(id, state=state)
+
             if not any(song.glob("source.*")):
-                lib.update(id, state="baixando")
+                step("baixando")
                 self._download(id, song)
             if not all((song / f"{n}.flac").exists() for n in ("instrumental", "lead", "backing")):
-                lib.update(id, state="separando")
+                step("separando")
                 self._gpu("separate", song)
             if not (song / "melody.json").exists():
-                lib.update(id, state="analisando")
-                self._gpu("pitch", song)
+                step("analisando")
+                try:
+                    self._gpu("pitch", song)
+                except Exception as e:  # sem melodia só não há pontuação
+                    log.warning("melodia de %s falhou: %s", id, getattr(e, "stderr", None) or e)
 
             query = lyrics.search_query(meta["title"], meta.get("channel", ""))
             if not meta.get("art"):
@@ -85,7 +100,7 @@ class Jobs:
                         lib.update(id, state="sem_letra")
                         return
 
-                lib.update(id, state="alinhando")
+                step("alinhando")
                 found = self._align(id, options, meta["language"])
                 lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
             lib.update(id, state="pronta", error=None)

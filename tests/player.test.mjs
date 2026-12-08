@@ -23,6 +23,7 @@ test("tocar de novo depois que a música acaba recomeça", async () => {
   player.play();
   ctx.currentTime = 20;
   assert.equal(player.playing, false);
+  assert.equal(player.ended, true);
   started = [];
   player.play();
   assert.deepEqual(started, [0, 0, 0]);

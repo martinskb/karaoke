@@ -65,12 +65,14 @@ export async function calibrate(context, mic) {
   }
   const onsets = [];
   let quiet = true;
+  const deadline = performance.now() + 10_000;
   await new Promise((resolve) => {
     const timer = setInterval(() => {
       const level = mic.level();
       if (quiet && level > 0.05) onsets.push(context.currentTime);
       quiet = level < (quiet ? 0.05 : 0.025);
-      if (context.currentTime > beeps.at(-1) + 0.8) {
+      // contexto fechado ou suspenso para o relógio: o prazo garante o fim
+      if (context.state === "closed" || context.currentTime > beeps.at(-1) + 0.8 || performance.now() > deadline) {
         clearInterval(timer);
         resolve();
       }

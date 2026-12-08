@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { latencyFrom } from "../web/mic.js";
+import { calibrate, latencyFrom } from "../web/mic.js";
 
 const beeps = [1, 2, 3, 4, 5, 6];
 const late = beeps.map((b) => b + 0.2);
@@ -14,4 +14,11 @@ test("atraso é a mediana entre bipe e ataque", () => {
 
 test("com menos de 3 pares não calibra", () => {
   assert.equal(latencyFrom(beeps, [1.2, 2.2]), null);
+});
+
+test("sair no meio da calibração não deixa ela presa", async () => {
+  globalThis.OscillatorNode = class { connect(node) { return node; } start() {} stop() {} };
+  globalThis.GainNode = class { connect() {} };
+  const context = { currentTime: 0, state: "closed", resume: async () => {} };
+  assert.equal(await calibrate(context, { level: () => 0 }), null);
 });
