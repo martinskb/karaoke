@@ -29,9 +29,12 @@ export async function createPlayer(id) {
   }
 
   function play() {
-    if (sources.length) return;
+    if (sources.length && clock() < duration) return;
+    if (clock() >= duration) {
+      stop();
+      pausedAt = 0;
+    }
     ctx.resume();
-    if (pausedAt >= duration) pausedAt = 0;
     const when = ctx.currentTime + 0.05;
     startedAt = when - pausedAt;
     sources = Object.values(tracks).map(({ buffer, gain }) => {

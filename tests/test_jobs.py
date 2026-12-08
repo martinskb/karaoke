@@ -84,3 +84,25 @@ def test_partial_separation_runs_again(env):
     (lib.dir(ID) / "instrumental.flac").write_text("x")
     jobs.process(ID)
     assert "separate" in calls
+
+
+def test_adding_twice_queues_once(env):
+    _, jobs, _, _ = env
+    jobs.add(ID)
+    jobs.add(ID)
+    assert jobs._queue.qsize() == 1
+
+
+def test_interrupted_download_is_downloaded_again(env):
+    lib, jobs, _, mp = env
+
+    def dies(id, dest):
+        (dest / "source.webm.ytdl").write_text("meio")
+        raise OSError("rede caiu")
+
+    mp.setattr(jobs_mod.youtube, "download", dies)
+    jobs.process(ID)
+    mp.setattr(jobs_mod.youtube, "download", lambda id, d: (d / "source.webm").write_text("x"))
+    jobs.process(ID)
+    assert lib.get(ID)["state"] == "pronta"
+    assert (lib.dir(ID) / "source.webm").exists()

@@ -10,5 +10,5 @@ A primeira música baixa os modelos (alguns GB). Na bateria o preparo fica bem m
 Testes:
 
 ```bash
-uv run pytest && node --test tests/sync.test.mjs
+uv run pytest && node --test tests/*.test.mjs
 ```

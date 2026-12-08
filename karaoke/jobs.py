@@ -1,5 +1,6 @@
 import json
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -17,12 +18,14 @@ class Jobs:
         self.library = library
         self.run = run
         self._queue = queue.Queue()
-        self._pending = {}  # id -> quantas vezes está na fila
+        self._pending = set()  # na fila ou rodando
         self._lock = threading.Lock()
 
     def add(self, id: str):
-        with self._lock:
-            self._pending[id] = self._pending.get(id, 0) + 1
+        with self._lock:  # duplo clique não vira dois trabalhos
+            if id in self._pending:
+                return
+            self._pending.add(id)
         self.library.update(id, state="fila", error=None)
         self._queue.put(id)
 
@@ -42,9 +45,7 @@ class Jobs:
                 self.process(id)
             finally:
                 with self._lock:
-                    self._pending[id] -= 1
-                    if not self._pending[id]:
-                        del self._pending[id]
+                    self._pending.discard(id)
 
     def _gpu(self, step: str, *args):
         self.run([sys.executable, "-m", f"karaoke.gpu.{step}", *map(str, args)],
@@ -54,9 +55,9 @@ class Jobs:
         lib = self.library
         try:
             meta, song = lib.get(id), lib.dir(id)
-            if not any(p.suffix != ".part" for p in song.glob("source.*")):
+            if not any(song.glob("source.*")):
                 lib.update(id, state="baixando")
-                youtube.download(id, song)
+                self._download(id, song)
             if not all((song / f"{n}.flac").exists() for n in ("instrumental", "lead", "backing")):
                 lib.update(id, state="separando")
                 self._gpu("separate", song)
@@ -85,6 +86,15 @@ class Jobs:
         except Exception as e:
             detail = (getattr(e, "stderr", None) or str(e)).strip().splitlines()
             lib.update(id, state="erro", error=(detail[-1] if detail else type(e).__name__)[:300])
+
+    def _download(self, id: str, song):
+        partial = song / "download"  # só sai daqui quando está inteiro
+        shutil.rmtree(partial, ignore_errors=True)
+        partial.mkdir()
+        youtube.download(id, partial)
+        for path in partial.glob("source.*"):
+            path.replace(song / path.name)
+        shutil.rmtree(partial)
 
     def _align(self, id: str, found: dict, language: str):
         song = self.library.dir(id)
