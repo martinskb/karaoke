@@ -1,0 +1,140 @@
+from pathlib import Path
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from karaoke import lyrics, youtube
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+Language = Literal["pt", "en"]
+Seconds = float
+
+
+class NewSong(BaseModel):
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{11}$")
+    title: str = Field(max_length=300)
+    channel: str = Field(max_length=300)
+    duration: Seconds = Field(gt=0, le=900)
+    language: Language
+
+
+class NewLyrics(BaseModel):
+    synced: str | None = Field(default=None, max_length=50_000)
+    plain: str = Field(max_length=50_000)
+    name: str = Field(max_length=300)
+    language: Language
+
+
+class Word(BaseModel):
+    text: str
+    start: Seconds
+    end: Seconds
+    probability: float
+
+
+class Line(BaseModel):
+    text: str
+    start: Seconds
+    end: Seconds
+    words: list[Word]
+
+
+class Timing(BaseModel):
+    source: Literal["palavra", "linha", "espalhada"]
+    offset: Seconds
+    lines: list[Line]
+
+
+def create_app(library, jobs) -> FastAPI:
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def same_origin(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if request.method != "GET" and origin and urlsplit(origin).netloc != request.headers.get("host"):
+            return JSONResponse({"detail": "origem recusada"}, status_code=403)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    def song(id: str) -> dict:
+        try:
+            if meta := library.get(id):
+                return meta
+        except ValueError:
+            pass
+        raise HTTPException(404, "música não encontrada")
+
+    @app.get("/api/search")
+    def search(q: str):
+        return youtube.search(q)
+
+    @app.get("/api/songs")
+    def songs():
+        return library.list()
+
+    @app.post("/api/songs")
+    def add(new: NewSong):
+        if found := library.get(new.id):
+            return found
+        meta = library.create(new.model_dump() | {"state": "fila", "error": None, "lyrics": None, "art": None})
+        jobs.add(new.id)
+        return meta
+
+    @app.delete("/api/songs/{id}")
+    def delete(id: str):
+        song(id)
+        if jobs.busy(id):
+            raise HTTPException(409, "ainda processando")
+        library.delete(id)
+
+    @app.post("/api/songs/{id}/retry")
+    def retry(id: str):
+        song(id)
+        if not jobs.busy(id):
+            jobs.add(id)
+
+    @app.get("/api/songs/{id}/lyrics")
+    def find_lyrics(id: str, q: str = ""):
+        return lyrics.search_lyrics(q or lyrics.clean_title(song(id)["title"]))
+
+    @app.put("/api/songs/{id}/lyrics")
+    def set_lyrics(id: str, new: NewLyrics):
+        song(id)
+        if not new.plain.strip() and not lyrics.parse_lrc(new.synced or ""):
+            raise HTTPException(422, "letra vazia")
+        if jobs.busy(id):
+            raise HTTPException(409, "ainda processando")
+        library.update(id, lyrics=new.model_dump(exclude={"language"}), language=new.language)
+        jobs.add(id)
+
+    @app.get("/api/songs/{id}/timing")
+    def get_timing(id: str):
+        song(id)
+        if timing := library.read_timing(id):
+            return timing
+        raise HTTPException(404, "sem sincronia")
+
+    @app.put("/api/songs/{id}/timing")
+    def set_timing(id: str, timing: Timing):
+        song(id)
+        library.write_timing(id, timing.model_dump())
+
+    @app.get("/api/songs/{id}/audio/{track}")
+    def audio(id: str, track: Literal["instrumental", "lead", "backing"]):
+        song(id)
+        path = library.dir(id) / f"{track}.flac"
+        if not path.exists():
+            raise HTTPException(404, "áudio ainda não existe")
+        return FileResponse(path, media_type="audio/flac")
+
+    if WEB.exists():
+        app.mount("/", StaticFiles(directory=WEB, html=True))
+    return app
