@@ -75,3 +75,13 @@ Para uma TV, o link com a chave dela (não compartilhe) sai de:
 Controle: setas escolhem, **OK** toca e pausa, seta direita pula, seta para cima liga a voz
 guia, **Voltar** sai. As músicas já prontas ganham o áudio da TV na primeira vez que o
 notebook ligar depois da atualização.
+
+## App do Fire Stick
+
+No stick, ligue a **Depuração ADB** (Minha Fire TV > Opções do desenvolvedor). No notebook,
+com Java e o kit do Android:
+
+`fire/instalar.sh IP-DO-STICK NOME-DA-TELA` (ex.: `fire/instalar.sh 192.168.3.7 tv3`)
+
+O app só abre a tela da TV; o link com a chave dela é gravado na instalação. Depois de mudar o
+app, `fire/gerar.sh` gera de novo. A chave de assinatura fica em `data-computador/`.
