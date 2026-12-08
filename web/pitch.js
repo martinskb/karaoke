@@ -1,5 +1,5 @@
 // YIN: acha o período em que o sinal mais se repete.
-const THRESHOLD = 0.15;
+const THRESHOLD = 0.25; // voz de verdade: 0.15 perdia notas (tests/selfcheck.mjs)
 
 export function detectPitch(samples, sampleRate) {
   const energy = samples.reduce((sum, x) => sum + x * x, 0) / samples.length;

@@ -12,3 +12,11 @@ Testes:
 ```bash
 uv run pytest && node --test tests/*.test.mjs
 ```
+
+Treino: em "Cantar", clique em "Ligar microfone", use fone e "Calibrar" uma vez por microfone.
+
+Prova da pontuação com a voz original (deve dar 85 ou mais, zero no silêncio):
+
+```bash
+node tests/selfcheck.mjs data/songs/<id>
+```

@@ -1,4 +1,7 @@
+import { drawLane } from "./lane.js";
+import { calibrate, listMics, openMic } from "./mic.js";
 import { createPlayer } from "./player.js";
+import { createScore } from "./score.js";
 import { activeAt, fill, shiftFrom } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -147,6 +150,7 @@ let player, timing, songId, frame, drawn;
 let filling = []; // [span, palavra ou linha] da linha atual
 
 let loading = false;
+let melody, score, mic, trail, loop, lineScore, ended;
 
 async function sing(song) {
   if (loading || player) return; // dois cliques abririam dois tocadores
@@ -161,6 +165,12 @@ async function sing(song) {
   }
   [timing, player, songId, drawn] = [loaded, created, song.id, null];
   say("");
+  melody = await api(`songs/${song.id}/melody`).catch(() => null);
+  score = melody && createScore(melody);
+  resetScore();
+  setLoop(null);
+  $("#lane").hidden = !melody;
+  $("#micButton").hidden = !melody;
   $("#songTitle").textContent = song.title;
   $("#art").style.backgroundImage = song.art ? `url(${JSON.stringify(song.art)})` : "";
   $("#origin").textContent = ORIGINS[timing.source];
@@ -176,6 +186,7 @@ async function sing(song) {
 
 function leave() {
   cancelAnimationFrame(frame);
+  closeMic();
   player.close();
   player = null;
   if (document.fullscreenElement) document.exitFullscreen();
@@ -187,10 +198,12 @@ function tick() {
   const now = player.position();
   const { line } = activeAt(timing, now);
   if (line !== drawn) {
+    scoreLine(drawn);
     drawn = line;
     draw(line);
   }
   for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
+  train(now);
   $("#seek").value = now;
   $("#time").textContent = `${minutes(now)} / ${minutes(player.duration)}`;
   $("#play").textContent = player.playing ? "Pausar" : "Tocar";
@@ -233,11 +246,129 @@ function nudge(seconds) {
   save();
 }
 
-const toggle = () => (player.playing ? player.pause() : player.play());
+function toggle() {
+  if (player.playing) return player.pause();
+  if (player.position() >= player.duration - 0.1) resetScore(); // recomeçar zera
+  player.play();
+}
+
+// ---------- treino ----------
+
+function resetScore() {
+  score?.reset();
+  [trail, lineScore, ended] = [[], null, false];
+  showScore();
+}
+
+function showScore() {
+  const total = score?.total() ?? null;
+  const parts = [];
+  if (lineScore !== null) parts.push(`Linha: ${lineScore}`);
+  if (total !== null) parts.push(`${ended ? "Nota final" : "Total"}: ${total}`);
+  $("#score").textContent = parts.join(" · ");
+}
+
+function scoreLine(index) {
+  const line = timing.lines[index];
+  if (!line || !score) return;
+  lineScore = score.total(line.start + timing.offset, line.end + timing.offset);
+  showScore();
+}
+
+function train(now) {
+  if (loop?.b !== undefined && now >= loop.b) player.seek(Math.max(0, loop.a - 1));
+  if (!melody) return;
+  if (mic && player.playing) {
+    // o atraso medido já inclui a saída, que position() também desconta
+    const t = now + (player.context.outputLatency || 0) - $("#latency").value / 1000;
+    const note = mic.read();
+    score.add(t, note);
+    trail.push({ t, note });
+    trail = trail.filter((p) => p.t > t - 3 && p.t <= t);
+  }
+  if (mic && !ended && now >= player.duration - 0.2) {
+    ended = true;
+    showScore();
+  }
+  drawLane($("#lane"), melody, now, trail);
+}
+
+function closeMic() {
+  mic?.close();
+  mic = null;
+  $("#micButton").textContent = "Ligar microfone";
+  $("#micButton").setAttribute("aria-pressed", false);
+  for (const id of ["#micChoice", "#latencyField", "#calibrate"]) $(id).hidden = true;
+}
+
+async function startMic(deviceId) {
+  closeMic();
+  const current = player;
+  let opened;
+  try {
+    opened = await openMic(current.context, deviceId, () => {
+      closeMic();
+      say("O microfone foi desconectado.");
+    });
+  } catch (error) {
+    const why = { NotAllowedError: "Permissão do microfone negada no navegador.", NotFoundError: "Nenhum microfone encontrado." };
+    return say(why[error.name] ?? `Microfone falhou: ${error.message}`);
+  }
+  if (player !== current) return opened.close(); // saiu da música enquanto abria
+  mic = opened;
+  localStorage.setItem("mic", mic.deviceId);
+  $("#latency").value = localStorage.getItem(`latency:${mic.deviceId}`) ?? 150;
+  const mics = await listMics();
+  if (mic !== opened) return; // caiu ou foi desligado enquanto listava
+  $("#micSelect").replaceChildren(...mics.map((m, i) =>
+    el("option", { value: m.deviceId, selected: m.deviceId === opened.deviceId }, m.label || `Microfone ${i + 1}`)));
+  $("#micButton").textContent = "Desligar microfone";
+  $("#micButton").setAttribute("aria-pressed", true);
+  for (const id of ["#micChoice", "#latencyField", "#calibrate"]) $(id).hidden = false;
+  say("Use fone: a música saindo na caixa atrapalha a nota.");
+}
+
+const saveLatency = () => localStorage.setItem(`latency:${mic.deviceId}`, $("#latency").value);
+
+$("#micButton").onclick = () => (mic ? closeMic() : startMic(localStorage.getItem("mic")));
+$("#micSelect").onchange = (event) => startMic(event.target.value);
+$("#latency").onchange = saveLatency;
+$("#calibrate").onclick = async () => {
+  player.pause();
+  say("Diga \"tá\" junto com cada um dos 6 bipes.");
+  $("#calibrate").disabled = true;
+  try {
+    const seconds = await calibrate(player.context, mic);
+    if (seconds === null) return say("Não ouvi os \"tá\" suficientes. Tente de novo, mais perto do microfone.");
+    $("#latency").value = Math.max(0, Math.round(seconds * 1000));
+    saveLatency();
+    say(`Atraso medido: ${$("#latency").value} ms`);
+  } finally {
+    $("#calibrate").disabled = false;
+  }
+};
+
+function setLoop(next) {
+  loop = next;
+  $("#loop").textContent = !loop ? "Repetir trecho" : loop.b === undefined ? "Marcar fim do trecho" : "Parar repetição";
+}
+
+$("#loop").onclick = () => {
+  if (loop?.b !== undefined) return setLoop(null);
+  const line = timing.lines[activeAt(timing, player.position()).line];
+  if (!line) return say("Espere uma linha da letra aparecer.");
+  const [start, end] = [line.start + timing.offset, line.end + timing.offset];
+  if (!loop) return setLoop({ a: start, end });
+  setLoop({ a: Math.min(loop.a, start), b: Math.max(loop.end, end) });
+};
 
 $("#back").onclick = leave;
 $("#play").onclick = toggle;
-$("#seek").oninput = (event) => player.seek(+event.target.value);
+$("#seek").oninput = (event) => {
+  setLoop(null);
+  player.seek(+event.target.value);
+  if (+event.target.value < 1) resetScore();
+};
 $("#earlier").onclick = () => nudge(-0.5);
 $("#later").onclick = () => nudge(0.5);
 $("#mark").onclick = () => setMarking($("#marks").hidden);
@@ -247,7 +378,7 @@ for (const slider of document.querySelectorAll("[data-track]")) {
 }
 addEventListener("keydown", (event) => {
   // em botão, o espaço já clica
-  if (!player || event.code !== "Space" || event.target.closest("button")) return;
+  if (!player || event.code !== "Space" || event.target.closest("button, select, input[type=number]")) return;
   event.preventDefault();
   toggle();
 });

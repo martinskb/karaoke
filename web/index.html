@@ -44,6 +44,7 @@
       <h2 id="songTitle"></h2>
       <button id="full">Tela cheia</button>
     </header>
+    <canvas id="lane" aria-hidden="true"></canvas>
     <div id="words">
       <p id="current"></p>
       <p id="next"></p>
@@ -65,6 +66,14 @@
         <button id="later">Letra 0,5 s depois</button>
         <button id="mark" aria-pressed="false">Marcar</button>
         <span id="origin"></span>
+      </div>
+      <div id="training">
+        <button id="micButton" aria-pressed="false">Ligar microfone</button>
+        <label id="micChoice" hidden>Microfone <select id="micSelect"></select></label>
+        <label id="latencyField" hidden>Atraso (ms) <input id="latency" type="number" min="0" max="1000" step="10"></label>
+        <button id="calibrate" hidden>Calibrar</button>
+        <button id="loop">Repetir trecho</button>
+        <output id="score"></output>
       </div>
     </footer>
   </section>
