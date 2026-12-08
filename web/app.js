@@ -170,11 +170,26 @@ async function finishTurn() {
   await refreshQueue();
 }
 
-api("room").then((room) => {
+let room = null;
+
+function showRoom(next) {
+  room = next;
+  $("#invite").hidden = !room;
   if (!room) return;
-  $("#qr").src = room.qr;
-  $("#invite").hidden = false;
-});
+  $("#qr").parentElement.hidden = !room.open;
+  if (room.open) {
+    $("#qr").src = room.qr;
+    const until = new Date(room.until * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    $("#qrNote").textContent = `Aponte a câmera, no mesmo Wi-Fi. Vale até ${until}.`;
+  }
+  $("#qrToggle").textContent = room.open ? "Desligar QR code" : "Gerar QR code";
+}
+$("#qrToggle").onclick = () => api("room", room.open ? "DELETE" : "POST").then(showRoom);
+
+// abre já com o QR pronto, a não ser que você o tenha desligado
+const refreshRoom = () => api("room").then((next) => (next && !next.open && !next.off ? api("room", "POST") : next)).then(showRoom);
+refreshRoom();
+setInterval(refreshRoom, 60000);
 
 // ---------- letra ----------
 

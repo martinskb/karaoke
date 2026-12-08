@@ -1,5 +1,4 @@
 import argparse
-import secrets
 import socket
 from pathlib import Path
 
@@ -25,7 +24,7 @@ data = Path(__file__).resolve().parents[1] / "data"
 library = Library(data / "songs")
 jobs = Jobs(library)
 jobs.start()
-lan = {"ip": lan_ip(), "code": secrets.token_urlsafe(16)} if args.rede else None
+lan = {"ip": lan_ip(), "port": 8000} if args.rede else None
 if lan:
     print(f"Celulares na rede: abra o app no PC e leia o QR code ({lan['ip']})")
 uvicorn.run(create_app(library, jobs, Queue(data / "queue.json"), lan=lan),

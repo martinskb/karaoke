@@ -31,6 +31,9 @@
 
 ---
 
+> Mudança aprovada na execução (pedido do usuário): em vez de `day_code`, o QR vem de um
+> `Invite` que o anfitrião liga e desliga e que vence em 6 h (`GET/POST/DELETE /api/room`).
+
 ### Task 1: Chave no lugar do loopback
 
 **Files:** Modify `karaoke/guest.py`, `karaoke/app.py`; Test `tests/test_guest.py`

@@ -52,7 +52,7 @@ sincroniza e envia o resultado. A ponte nunca chama o notebook, então o firewal
 |---|---|---|
 | Notebook | chave fixa num arquivo dele | tudo |
 | TV | chave gravada na instalação do app | ver fila e músicas prontas, tocar, pular |
-| Convidado | cookie vindo do QR da tela, troca a cada dia | buscar, pedir, tirar o próprio pedido |
+| Convidado | cookie vindo do QR, que o anfitrião liga e desliga e vence em 6 h | buscar, pedir, tirar o próprio pedido |
 
 Convidado continua negado por padrão, com os limites de hoje contados por aparelho na rede.
 Para isso o contêiner usa a rede do host.

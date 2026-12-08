@@ -43,14 +43,42 @@ class NewEntry(BaseModel):
     language: Literal["pt", "en", "ja"] = "pt"
 
 
-def is_host(request: Request) -> bool:
+class Invite:
+    """O código do QR: ligado e desligado pelo anfitrião, e com validade."""
+
+    HOURS = 6
+
+    def __init__(self):
+        self._code, self._until, self.off = None, 0.0, False
+
+    def open(self):
+        self._code, self._until, self.off = secrets.token_urlsafe(16), time.time() + self.HOURS * 3600, False
+
+    def close(self):
+        self._code, self.off = None, True
+
+    def code(self) -> str | None:
+        return self._code if self._code and time.time() < self._until else None
+
+    @property
+    def until(self) -> float:
+        return self._until
+
+    def matches(self, text: str) -> bool:
+        code = self.code()
+        return bool(code) and secrets.compare_digest(text.encode(), code.encode())
+
+
+def is_host(request: Request, key: str | None = None) -> bool:
+    if key:  # na ponte, quem manda é quem tem a chave
+        return secrets.compare_digest(request.headers.get("authorization", "").encode(), f"Bearer {key}".encode())
     try:  # só o IP da conexão; cabeçalhos como X-Forwarded-For não contam
         return ipaddress.ip_address(request.client.host).is_loopback
     except ValueError:
         return False
 
 
-def add_gate(app: FastAPI, lan):
+def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None):
     searches = defaultdict(deque)
 
     def denied(message="leia o QR code de novo", status=403):
@@ -60,9 +88,8 @@ def add_gate(app: FastAPI, lan):
     async def gate(request: Request, call_next):
         request.state.owner = None
         path = request.url.path
-        if not is_host(request) and not (lan and path == "/entrar"):
-            code = request.cookies.get("sessao", "")
-            if not lan or not secrets.compare_digest(code.encode(), lan["code"].encode()):
+        if not is_host(request, key) and not (lan and path == "/entrar"):
+            if not lan or not invite.matches(request.cookies.get("sessao", "")):
                 return denied()
             if not any(request.method == m and re.fullmatch(p, path) for m, p in GUEST_ROUTES):
                 return denied("só no computador do karaokê")
@@ -73,23 +100,37 @@ def add_gate(app: FastAPI, lan):
         return await call_next(request)
 
 
-def add_routes(app: FastAPI, library, jobs, queue, lan, port: int = 8000):
+def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite):
     new_songs = defaultdict(deque)
 
     @app.get("/entrar")
     def enter(c: str = ""):
-        if not lan or not secrets.compare_digest(c.encode(), lan["code"].encode()):
+        if not lan or not invite.matches(c):
             raise HTTPException(403, "leia o QR code de novo")
         response = RedirectResponse("/celular.html", status_code=303)
-        response.set_cookie("sessao", lan["code"], max_age=86400, httponly=True, samesite="strict")
+        response.set_cookie("sessao", c, max_age=Invite.HOURS * 3600, httponly=True, samesite="strict")
         return response
 
     @app.get("/api/room")
     def room():
         if not lan:
             return None
-        url = f"http://{lan['ip']}:{port}/entrar?c={lan['code']}"
-        return {"url": url, "qr": segno.make(url).svg_data_uri(scale=5, border=2)}
+        if not invite.code():
+            return {"open": False, "off": invite.off}
+        url = f"http://{lan['ip']}:{lan['port']}/entrar?c={invite.code()}"
+        return {"open": True, "url": url, "until": invite.until,
+                "qr": segno.make(url).svg_data_uri(scale=5, border=2)}
+
+    @app.post("/api/room")
+    def open_room():
+        if lan:
+            invite.open()
+        return room()
+
+    @app.delete("/api/room")
+    def close_room():
+        invite.close()
+        return room()
 
     @app.get("/api/queue")
     def view(request: Request):

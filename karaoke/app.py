@@ -54,9 +54,10 @@ class Timing(BaseModel):
     lines: list[Line]
 
 
-def create_app(library, jobs, queue, lan=None) -> FastAPI:
+def create_app(library, jobs, queue, lan=None, key: str | None = None) -> FastAPI:
     app = FastAPI()
-    guest.add_gate(app, lan)
+    invite = guest.Invite()
+    guest.add_gate(app, lan, invite, key)
 
     @app.middleware("http")
     async def same_origin(request: Request, call_next):
@@ -64,7 +65,7 @@ def create_app(library, jobs, queue, lan=None) -> FastAPI:
         if request.method != "GET" and origin and urlsplit(origin).netloc != request.headers.get("host"):
             return JSONResponse({"detail": "origem recusada"}, status_code=403)
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-cache"
+        response.headers.setdefault("Cache-Control", "no-cache")
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
 
@@ -156,9 +157,10 @@ def create_app(library, jobs, queue, lan=None) -> FastAPI:
         path = library.dir(id) / f"{track}.flac"
         if not path.exists():
             raise HTTPException(404, "áudio ainda não existe")
-        return FileResponse(path, media_type="audio/flac")
+        # a faixa de uma música não muda: o navegador guarda e não baixa de novo
+        return FileResponse(path, media_type="audio/flac", headers={"Cache-Control": "private, max-age=604800"})
 
-    guest.add_routes(app, library, jobs, queue, lan)
+    guest.add_routes(app, library, jobs, queue, lan, invite)
 
     if WEB.exists():
         app.mount("/", StaticFiles(directory=WEB, html=True))

@@ -31,10 +31,13 @@
       <h2>Fila</h2>
       <label class="who">Quem pede pelo computador <input id="singer" maxlength="30"></label>
       <ol id="queue"></ol>
-      <figure id="invite" hidden>
-        <img id="qr" alt="QR code para entrar na fila">
-        <figcaption>Aponte a câmera do celular, no mesmo Wi-Fi.</figcaption>
-      </figure>
+      <section id="invite" hidden>
+        <figure>
+          <img id="qr" alt="QR code para entrar na fila">
+          <figcaption id="qrNote"></figcaption>
+        </figure>
+        <button id="qrToggle" type="button"></button>
+      </section>
     </aside>
   </main>
 

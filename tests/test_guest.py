@@ -7,7 +7,7 @@ from karaoke.library import Library
 from karaoke.queue import Queue
 
 ID = "abcdefghijk"
-LAN = {"ip": "192.168.3.2", "code": "codigo-da-sessao"}
+LAN = {"ip": "192.168.3.2", "port": 8000}
 VIDEO = {"id": ID, "title": "Do servidor", "channel": "C", "duration": 100}
 
 
@@ -32,13 +32,15 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(guest_mod.youtube, "info", lambda id: VIDEO | {"id": id})
     monkeypatch.setattr(guest_mod.youtube, "search", lambda q: [VIDEO])
 
-    def client(ip="192.168.3.50", code="codigo-da-sessao"):
+    host = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5000))
+    valid = host.post("/api/room").json()["url"].split("c=")[1]
+
+    def client(ip="192.168.3.50", code=valid):
         c = TestClient(app, base_url="http://192.168.3.2:8000", client=(ip, 5000))
         if code:
             c.get(f"/entrar?c={code}", follow_redirects=False)
         return c
 
-    host = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5000))
     return client, host, lib, jobs
 
 
@@ -106,7 +108,7 @@ def test_foreign_origin_is_still_blocked(env):
 def test_room_only_in_lan_mode(env, tmp_path):
     _, host, _, _ = env
     room = host.get("/api/room").json()
-    assert room["url"] == "http://192.168.3.2:8000/entrar?c=codigo-da-sessao" and room["qr"].startswith("data:image/svg")
+    assert room["url"].startswith("http://192.168.3.2:8000/entrar?c=") and room["qr"].startswith("data:image/svg")
 
 
 def test_new_cookies_do_not_buy_new_queue_slots(env):
@@ -126,3 +128,42 @@ def test_guest_cannot_keep_preparing_new_songs(env):
     assert codes == [200] * guest_mod.NEW_SONGS_PER_HOUR + [429]
     assert len(jobs.added) == guest_mod.NEW_SONGS_PER_HOUR
     assert host.post("/api/queue", json={"song_id": "zzzzzzzzzzz", "name": "Eu"}).status_code == 200
+
+
+def test_turning_the_qr_off_kicks_everyone_and_a_new_one_has_another_code(env):
+    client, host, _, _ = env
+    bia = client()
+    old = host.get("/api/room").json()["url"]
+    assert bia.get("/api/queue").status_code == 200
+    host.delete("/api/room")
+    assert host.get("/api/room").json() == {"open": False, "off": True}
+    assert bia.get("/api/queue").status_code == 403
+    new = host.post("/api/room").json()["url"]
+    assert new != old and bia.get("/api/queue").status_code == 403
+
+
+def test_qr_expires(env, monkeypatch):
+    client, host, _, _ = env
+    bia = client()
+    monkeypatch.setattr(guest_mod.time, "time", lambda: 4_000_000_000)
+    assert bia.get("/api/queue").status_code == 403
+    assert host.get("/api/room").json() == {"open": False, "off": False}
+
+
+def test_guest_cannot_turn_the_qr_on_or_off(env):
+    client, _, _, _ = env
+    assert client().post("/api/room").status_code == 403
+    assert client().delete("/api/room").status_code == 403
+
+
+def test_with_a_key_loopback_alone_is_not_the_host(tmp_path):
+    app = create_app(Library(tmp_path / "s"), FakeJobs(), Queue(tmp_path / "q.json"), lan=LAN, key="chave-longa")
+
+    def get(ip, token=None):
+        c = TestClient(app, base_url="http://127.0.0.1:8000", client=(ip, 5000))
+        return c.get("/api/songs", headers={"Authorization": f"Bearer {token}"} if token else {}).status_code
+
+    assert get("127.0.0.1") == 403
+    assert get("127.0.0.1", "errada") == 403
+    assert get("127.0.0.1", "chave-longa") == 200
+    assert get("192.168.3.50", "chave-longa") == 200
