@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, cue, fill, shiftFrom } from "../web/sync.js";
+import { activeAt, cue, leadIn, fill, shiftFrom } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -43,4 +43,13 @@ test("num solo a linha sai e a próxima ganha contagem", () => {
   assert.deepEqual(cue(song, 20), { line: -1, next: 2, count: null });
   assert.deepEqual(cue(song, 28), { line: -1, next: 2, count: 2 });
   assert.deepEqual(cue({ ...song, offset: 1 }, 29), { line: -1, next: 2, count: 2 });
+});
+
+test("música que começa cantando pede espera; com introdução, não", () => {
+  const line = (start) => ({ text: "a", start, end: start + 1, words: [] });
+  assert.equal(leadIn({ offset: 0, lines: [line(0.6)] }), 3);
+  assert.equal(leadIn({ offset: 5, lines: [line(0.6)] }), 0);
+  assert.equal(leadIn({ offset: 0, lines: [] }), 0);
+  // a contagem já foi feita antes de a música começar
+  assert.equal(cue({ offset: 0, lines: [line(0.6)] }, 0.2).count, null);
 });

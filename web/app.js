@@ -5,7 +5,7 @@ import { paletteFrom } from "./palette.js";
 import { createPlayer } from "./player.js";
 import { createScore, distance } from "./score.js";
 import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
-import { activeAt, cue, fill, shiftFrom } from "./sync.js";
+import { activeAt, cue, fill, leadIn, shiftFrom } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
 const STATES = {
@@ -284,7 +284,7 @@ function tick() {
     drawn = key;
     draw(line, next);
   }
-  $("#count").textContent = count ?? "";
+  $("#count").textContent = (player.waiting > 0.05 ? Math.ceil(player.waiting - 0.05) : count) ?? "";
   for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
   train(now);
   if (player.ended && !finished && loop?.b == null) {
@@ -343,7 +343,7 @@ function toggle() {
   if ($("#calibrate").disabled) return; // a música tocaria por cima dos bipes
   if (player.playing) return player.pause();
   if (player.ended) resetScore(); // recomeçar zera
-  player.play();
+  player.play(aids.contagem ? leadIn(timing) : 0);
 }
 
 // ---------- treino ----------

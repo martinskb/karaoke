@@ -22,6 +22,9 @@ export function fill({ start, end }, t) {
   return Math.min(1, Math.max(0, (t - start) / (end - start)));
 }
 
+// segundos de contagem antes do som, para música que já começa cantando
+export const leadIn = ({ lines, offset }) => (lines.length && lines[0].start + offset < 3 ? 3 : 0);
+
 // O que mostrar agora: a linha cantada, a próxima e a contagem antes de uma entrada.
 export function cue(timing, t) {
   const now = t - timing.offset;
@@ -31,5 +34,6 @@ export function cue(timing, t) {
   const pause = next && next.start - (current?.end ?? 0) >= 4; // introdução ou solo
   if (line >= 0 && !(pause && now > current.end + 0.6)) return { line, next: line + 1, count: null };
   const left = next ? next.start - now : Infinity;
-  return { line: -1, next: line + 1, count: left <= 3 ? Math.ceil(left) : null };
+  // com a primeira linha logo no começo, quem conta é a espera antes do play
+  return { line: -1, next: line + 1, count: left <= 3 && next.start + timing.offset >= 3 ? Math.ceil(left) : null };
 }

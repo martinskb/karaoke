@@ -28,14 +28,14 @@ export async function createPlayer(id) {
     sources = [];
   }
 
-  function play() {
+  function play(lead = 0) {
     if (sources.length && clock() < duration) return;
     if (clock() >= duration) {
       stop();
       pausedAt = 0;
     }
     ctx.resume();
-    const when = ctx.currentTime + 0.05;
+    const when = ctx.currentTime + 0.05 + (pausedAt ? 0 : lead);
     startedAt = when - pausedAt;
     sources = Object.values(tracks).map(({ buffer, gain }) => {
       const source = new AudioBufferSourceNode(ctx, { buffer });
@@ -60,6 +60,10 @@ export async function createPlayer(id) {
       stop();
       pausedAt = Math.max(0, Math.min(seconds, duration));
       if (playing) play();
+    },
+    // segundos de silêncio que ainda faltam antes de a música começar
+    get waiting() {
+      return sources.length && !pausedAt ? Math.max(0, -clock()) : 0;
     },
     get ended() {
       return clock() >= duration; // position() desconta a saída e nunca chega lá
