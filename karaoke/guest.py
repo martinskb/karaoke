@@ -1,4 +1,5 @@
-"""Porteiro do modo rede e rotas da fila. O PC (loopback) é o anfitrião; o resto é convidado."""
+"""Porteiro do modo rede e rotas da fila: anfitrião (PC ou chave), TV (chave própria) e convidado."""
+import hmac
 import ipaddress
 import re
 import secrets
@@ -22,6 +23,16 @@ GUEST_ROUTES = [
     ("POST", r"/api/queue"),
     ("DELETE", r"/api/queue/[\w-]+"),
 ]
+# a TV vê, toca e pula; não mexe na biblioteca
+TV_ROUTES = [
+    ("GET", r"/(tv\.(html|js|css)|sync\.js|palette\.js|title\.js)"),
+    ("GET", r"/fonts/[\w-]+\.woff2"),
+    ("GET", r"/api/(songs|queue|status|room)"),
+    ("GET", r"/api/songs/[\w-]{11}/(timing|audio/(tv|guia))"),
+    ("POST", r"/api/room"),
+    ("DELETE", r"/api/queue/[\w-]+"),
+]
+SCREEN = re.compile(r"[a-z0-9-]{1,12}")  # nome da tela; vazio é o computador
 MAX_PREPARING = 10
 SEARCHES_PER_MINUTE = 10
 NEW_SONGS_PER_HOUR = 5
@@ -78,6 +89,15 @@ def is_host(request: Request, key: str | None = None) -> bool:
         return False
 
 
+def tv_key(key: str) -> str:
+    """Sai da chave da casa, mas não dá para voltar dela para a chave."""
+    return hmac.new(key.encode(), b"tv", "sha256").hexdigest()
+
+
+def is_tv(text: str, key: str | None) -> bool:
+    return bool(key) and secrets.compare_digest(text.encode(), tv_key(key).encode())
+
+
 def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None):
     searches = defaultdict(deque)
 
@@ -86,21 +106,30 @@ def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None):
 
     @app.middleware("http")
     async def gate(request: Request, call_next):
-        request.state.owner = None
-        path = request.url.path
-        if not is_host(request, key) and not (lan and path == "/entrar"):
-            if not lan or not invite.matches(request.cookies.get("sessao", "")):
-                return denied()
-            if not any(request.method == m and re.fullmatch(p, path) for m, p in GUEST_ROUTES):
-                return denied("só no computador do karaokê")
-            # o convidado é o aparelho na rede: cookie dá para inventar, o IP não
-            request.state.owner = request.client.host
-            if path == "/api/search" and not allow(searches[request.client.host], SEARCHES_PER_MINUTE, 60):
-                return denied("muitas buscas; espere um minuto", 429)
+        request.state.owner, request.state.tv = None, False
+        path, screen = request.url.path, request.query_params.get("tela", "")
+
+        def listed(routes):
+            return any(request.method == m and re.fullmatch(p, path) for m, p in routes)
+
+        if not is_host(request, key) and not (lan and path in ("/entrar", "/entrar-tv")):
+            if is_tv(request.cookies.get("tv", ""), key) and listed(TV_ROUTES):
+                request.state.tv = True
+            else:
+                if not lan or not invite.matches(request.cookies.get("sessao", "")):
+                    return denied()
+                if not listed(GUEST_ROUTES):
+                    return denied("só no computador do karaokê")
+                # o convidado é o aparelho na rede: cookie dá para inventar, o IP não
+                request.state.owner = request.client.host
+                screen = request.cookies.get("tela", "")  # a do QR que ele leu
+                if path == "/api/search" and not allow(searches[request.client.host], SEARCHES_PER_MINUTE, 60):
+                    return denied("muitas buscas; espere um minuto", 429)
+        request.state.screen = screen if SCREEN.fullmatch(screen) else ""
         return await call_next(request)
 
 
-def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite):
+def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, key: str | None = None):
     new_songs = defaultdict(deque)
 
     @app.get("/api/status")
@@ -108,42 +137,57 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite):
         # sem ponte, quem responde é o próprio computador
         on = jobs.online() if hasattr(jobs, "online") else True
         if request.state.owner:
-            return {"computer": on}
+            return {"computer": on} | ({"screen": request.state.screen} if request.state.screen else {})
         return {"computer": on, "you": request.client.host}
 
     @app.get("/entrar")
-    def enter(c: str = ""):
+    def enter(request: Request, c: str = ""):
         if not lan or not invite.matches(c):
             raise HTTPException(403, "leia o QR code de novo")
         response = RedirectResponse("/celular.html", status_code=303)
         response.set_cookie("sessao", c, max_age=Invite.HOURS * 3600, httponly=True, samesite="strict")
+        if request.state.screen:
+            response.set_cookie("tela", request.state.screen, max_age=Invite.HOURS * 3600, samesite="strict")
+        else:
+            response.delete_cookie("tela")
+        return response
+
+    @app.get("/entrar-tv")
+    def enter_tv(request: Request, k: str = ""):
+        if not is_tv(k, key):
+            raise HTTPException(403, "chave da TV errada")
+        response = RedirectResponse(f"/tv.html?tela={request.state.screen}", status_code=303)
+        response.set_cookie("tv", k, max_age=400 * 86400, httponly=True, samesite="strict")
         return response
 
     @app.get("/api/room")
-    def room():
+    def room(request: Request):
         if not lan:
             return None
         if not invite.code():
             return {"open": False, "off": invite.off}
         url = f"http://{lan['ip']}:{lan['port']}/entrar?c={invite.code()}"
+        if request.state.screen:
+            url += f"&tela={request.state.screen}"
         return {"open": True, "url": url, "until": invite.until,
                 "qr": segno.make(url).svg_data_uri(scale=5, border=2)}
 
     @app.post("/api/room")
-    def open_room():
-        if lan:
+    def open_room(request: Request):
+        # a TV só acende um QR vencido: não troca o que está valendo nem religa o desligado
+        if lan and not (request.state.tv and (invite.code() or invite.off)):
             invite.open()
-        return room()
+        return room(request)
 
     @app.delete("/api/room")
-    def close_room():
+    def close_room(request: Request):
         invite.close()
-        return room()
+        return room(request)
 
     @app.get("/api/queue")
     def view(request: Request):
         entries = []
-        for entry in queue.view(request.state.owner):
+        for entry in queue.view(request.state.owner, request.state.screen):
             if song := library.get(entry["song_id"]):
                 entries.append(entry | {k: song.get(k) for k in ("title", "state", "art")})
         return entries
@@ -155,7 +199,7 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite):
         if owner and not known and jobs.pending() >= MAX_PREPARING:
             raise HTTPException(429, "muitas músicas preparando; espere um pouco")
         try:  # a vaga é reservada antes de baixar qualquer coisa
-            item = queue.add(new.song_id, new.name.strip(), owner)
+            item = queue.add(new.song_id, new.name.strip(), owner, request.state.screen)
         except Full as error:
             raise HTTPException(409, str(error))
         if known:
@@ -177,5 +221,5 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite):
 
     @app.delete("/api/queue/{item}")
     def leave(request: Request, item: str):
-        if not queue.remove(item, request.state.owner):
+        if not queue.remove(item, request.state.owner, request.state.screen if request.state.tv else None):
             raise HTTPException(404, "essa não é a sua música ou já saiu da fila")

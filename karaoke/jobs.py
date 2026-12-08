@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 
-from karaoke import lyrics, romaji, youtube
+from karaoke import compact, lyrics, romaji, youtube
 from karaoke.timing import choose, shifted, spread, sung
 
 DONE = ("pronta", "sem_letra", "erro")
@@ -84,6 +84,11 @@ class Jobs:
                     self._gpu("pitch", song)
                 except Exception as e:  # sem melodia só não há pontuação
                     log.warning("melodia de %s falhou: %s", id, getattr(e, "stderr", None) or e)
+
+            try:
+                compact.make(song)
+            except Exception as e:  # sem o áudio leve só a TV não toca
+                log.warning("áudio da TV de %s falhou: %s", id, getattr(e, "stderr", None) or e)
 
             query = lyrics.search_query(meta["title"], meta.get("channel", ""))
             if not meta.get("art"):

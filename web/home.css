@@ -1,9 +1,9 @@
 /* Encarte aberto: a mesma tela do player antes do play.
    A cor vem da capa, o nome é o desenho e "Cantar" enche como a letra. */
-#library { --hue: 45; --accent: hsl(45 100% 65%); --paper: #f3eee4; --rule: #f3eee424; --soft: cubic-bezier(.22, 1, .36, 1);
+#library { --hue: 45; --accent: hsl(45 100% 65%); --paper: #fff; --rule: #ffffff26; --soft: cubic-bezier(.22, 1, .36, 1);
   position: relative; isolation: isolate; height: 100dvh; overflow: hidden; color: var(--paper);
   display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-#wash { position: absolute; inset: 0; z-index: -1; background: #0e0c0b; }
+#wash { position: absolute; inset: 0; z-index: -1; background: #0b0c10; }
 #wash > div { position: absolute; inset: 0; animation: wash .9s ease both; }
 #wash i { position: absolute; inset: 0; }
 #wash .tint { background: radial-gradient(120% 100% at 20% 0%, hsl(var(--hue) 55% 22%), hsl(var(--hue) 60% 5%) 75%); }
@@ -15,17 +15,17 @@
 #library button:disabled { cursor: wait; opacity: .5; }
 #library :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 #library li { display: block; padding: 0; border: 0; }
-#library .quiet { opacity: .7; transition: opacity .2s; }
+#library .quiet { opacity: .88; transition: opacity .2s; }
 #library .quiet:hover, #library .quiet:focus-visible { opacity: 1; }
 #library .fill { font-weight: 800; background: linear-gradient(90deg, var(--accent) 50%, var(--paper) 50%) 100% 0 / 200% 100%; background-clip: text; color: transparent; transition: background-position .55s linear; }
 #library .fill:hover, #library .fill:focus-visible { background-position: 0 0; }
-#library .hint { padding: 1rem 0; opacity: .65; }
+#library .hint { padding: 1rem 0; opacity: .88; }
 
 #now { align-self: end; min-width: 0; display: grid; gap: 1.1rem; padding: 0 2vw 9dvh 5vw; }
 #nowTitle { font-size: clamp(2.6rem, min(7vw, 12dvh), 7rem); line-height: .95; letter-spacing: -.03em; text-wrap: balance; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; padding-bottom: .08em; }
 #nowTitle.long { font-size: clamp(2rem, min(4.6vw, 8dvh), 4.6rem); line-height: 1; }
-#nowBy { margin: .25rem 0 0; opacity: .65; }
+#nowBy { margin: .25rem 0 0; opacity: .88; }
 #acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; min-height: 3.6rem; }
 #library #acts .fill { font-size: 3rem; line-height: 1.2; margin-right: .5rem; }
 
@@ -33,12 +33,12 @@
 .top { display: flex; gap: 1.5rem; align-items: baseline; }
 #search { flex: 1; min-width: 0; }
 #library #find { width: 100%; font-size: 1.7rem; font-weight: 800; padding: .3rem 0; border-bottom: 2px solid var(--rule); outline: 0; transition: border-color .3s; }
-#library #find::placeholder { color: var(--paper); opacity: .45; }
+#library #find::placeholder { color: var(--paper); opacity: .65; }
 #library #find:focus { border-color: var(--accent); }
 #middle { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; padding: 0 .5rem 2rem 4px; mask-image: linear-gradient(#000 calc(100% - 2rem), transparent); }
 #middle ul { margin: 0; }
 
-#library .row-song { width: 100%; display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 1rem; align-items: baseline; padding: .8rem 0; border-bottom: 1px solid var(--rule); opacity: .65; transition: opacity .25s, padding .45s var(--soft); }
+#library .row-song { width: 100%; display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 1rem; align-items: baseline; padding: .8rem 0; border-bottom: 1px solid var(--rule); opacity: .88; transition: opacity .25s, padding .45s var(--soft); }
 #library .row-song:hover { opacity: 1; padding-left: .4rem; }
 #library .row-song[aria-pressed="true"] { opacity: 1; padding-left: .9rem; }
 .row-song[aria-pressed="true"] b { color: var(--accent); }
@@ -48,13 +48,13 @@
 #library #youtube { margin-top: 1rem; font-size: 1.25rem; }
 .options { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; }
 #library .lang { border: 0; padding: 0; gap: 1.25rem; }
-#library .lang label { padding: .4rem 0; border-radius: 0; opacity: .65; }
+#library .lang label { padding: .4rem 0; border-radius: 0; opacity: .88; }
 #library .lang label:has(:checked) { background: none; color: var(--accent); opacity: 1; font-weight: 800; text-decoration: underline; text-underline-offset: .35em; }
 #preview iframe { width: min(22rem, 100%); aspect-ratio: 16/9; border: 0; border-radius: .25rem; margin-top: .75rem; }
 #library #results li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .25rem 1rem; align-items: center; padding: .8rem 0; border-bottom: 1px solid var(--rule); animation: arrive .45s var(--soft) both; }
 #results .thumb { grid-row: span 2; width: 7rem; height: auto; aspect-ratio: 16/9; object-fit: cover; border-radius: .25rem; }
 #results b { display: block; font-size: 1.1rem; line-height: 1.2; }
-#results small { opacity: .65; }
+#results small { opacity: .88; }
 #results .choose { display: flex; gap: 1.25rem; }
 #library #results .choose button { text-decoration: underline; text-underline-offset: .3em; padding: .15rem 0; }
 #library #results .choose button:hover { color: var(--accent); }
@@ -62,8 +62,8 @@
 
 #line { border-top: 3px double var(--rule); padding: .9rem 0 3dvh; min-width: 0; }
 #line .head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
-#line h2 { font-size: .95rem; font-weight: 400; opacity: .65; }
-#line label { font-size: .85rem; opacity: .65; }
+#line h2 { font-size: .95rem; font-weight: 400; opacity: .88; }
+#line label { font-size: .85rem; opacity: .88; }
 #line label:focus-within { opacity: 1; }
 #library #singer { width: 9rem; padding: 0 0 .1rem; border-bottom: 1px solid var(--rule); }
 #library #queue { display: flex; gap: 2.25rem; overflow-x: auto; scrollbar-width: none; min-height: 3.4rem; margin: .4rem 0 0; padding: 4px; }
@@ -71,13 +71,13 @@
 #library #queue li { flex: none; flex-wrap: nowrap; display: flex; align-items: baseline; gap: .6rem; animation: arrive .5s var(--soft) both; }
 #queue i { font-style: normal; font-weight: 800; font-size: 1.8rem; color: var(--accent); }
 #queue b { display: block; font-size: 1.1rem; max-width: 16rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#queue small { display: block; opacity: .65; }
-#library #queue button { padding: 0 .3rem; opacity: .6; }
+#queue small { display: block; opacity: .88; }
+#library #queue button { padding: 0 .3rem; opacity: .88; }
 #library #queue button:hover { opacity: 1; color: var(--accent); }
 #library #queue li.hint { animation: none; padding: .4rem 0; }
 
 /* o QR é um cartão de papel por cima do encarte */
-#invite { position: fixed; inset: 9dvh 4vw auto auto; width: min(19rem, 90vw); border: 0; border-radius: .5rem; padding: 1.5rem; background: #f3eee4; color: #15110e; box-shadow: 0 30px 80px #000c;
+#invite { position: fixed; inset: 9dvh 4vw auto auto; width: min(19rem, 90vw); border: 0; border-radius: .5rem; padding: 1.5rem; background: #fff; color: #0b0d12; box-shadow: 0 30px 80px #000c;
   opacity: 0; rotate: 0deg; translate: 0 -1rem; transition: opacity .3s, rotate .45s var(--soft), translate .45s var(--soft), display .45s allow-discrete, overlay .45s allow-discrete; }
 #invite:popover-open { opacity: 1; rotate: -2deg; translate: 0 0; }
 @starting-style { #invite:popover-open { opacity: 0; rotate: 0deg; translate: 0 -1rem; } }
@@ -108,8 +108,8 @@
 }
 
 /* a janela de trocar letra fala a mesma língua */
-#lyrics { border-radius: .5rem; background: hsl(var(--hue) 45% 8%); color: #f3eee4; box-shadow: 0 30px 80px #000c; }
-#lyrics button { border: 0; border-radius: 0; padding: .35rem 0; background: none; color: #f3eee4; text-decoration: underline; text-underline-offset: .3em; }
+#lyrics { border-radius: .5rem; background: hsl(var(--hue) 45% 8%); color: #fff; box-shadow: 0 30px 80px #000c; }
+#lyrics button { border: 0; border-radius: 0; padding: .35rem 0; background: none; color: #fff; text-decoration: underline; text-underline-offset: .3em; }
 #lyrics button.solid { color: var(--accent); font-weight: 800; }
 #lyrics .lang { border: 0; padding: 0; gap: 1.25rem; }
 #lyrics .lang label { padding: .4rem 0; border-radius: 0; }

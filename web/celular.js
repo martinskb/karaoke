@@ -100,7 +100,8 @@ async function paint(art) {
 let shown = "";
 async function refresh() {
   if ($("#room").hidden) return;
-  const [queue, { computer }] = await Promise.all([api("queue"), api("status")]);
+  const [queue, { computer, screen }] = await Promise.all([api("queue"), api("status")]);
+  $("#line").textContent = screen ? `A seguir na tela ${screen}` : "A seguir";
   $("#off").hidden = computer;
   const next = JSON.stringify([queue, computer]);
   if (next === shown) return;

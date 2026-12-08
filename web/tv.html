@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karaokê: TV</title>
+  <link rel="stylesheet" href="tv.css">
+</head>
+<body>
+  <div id="art" aria-hidden="true"></div>
+  <main id="home">
+    <section id="pick">
+      <h1 id="title">Karaokê</h1>
+      <p id="artist"></p>
+      <ul id="list"></ul>
+    </section>
+    <aside>
+      <figure id="invite" hidden>
+        <strong>Peça pelo celular</strong>
+        <img id="qr" alt="QR code para pedir música">
+        <figcaption>Aponte a câmera, no mesmo Wi-Fi.</figcaption>
+      </figure>
+      <h2>A seguir</h2>
+      <ol id="queue"></ol>
+    </aside>
+  </main>
+  <main id="stage" hidden>
+    <header><b id="songTitle"></b><span id="upnext"></span></header>
+    <div id="words">
+      <p id="count" aria-live="off"></p>
+      <p id="current"></p>
+      <p id="next"></p>
+    </div>
+    <div id="progress"><i></i></div>
+    <p id="keys">OK pausa, seta direita pula, seta para cima liga a voz guia, voltar sai</p>
+    <p id="paused" hidden>Pausado</p>
+  </main>
+  <p id="msg" role="status"></p>
+  <p id="off" role="status" hidden>O computador está desligado. As músicas prontas tocam; pedido novo espera ele ligar.</p>
+  <audio id="audio" preload="auto"></audio>
+  <script type="module" src="tv.js"></script>
+</body>
+</html>

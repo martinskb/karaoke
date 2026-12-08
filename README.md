@@ -63,3 +63,15 @@ O Umbrel guarda as músicas e a fila; o notebook prepara as novas. Uma vez só:
 
 Para atualizar a ponte: gere de novo e, na pilha, cole o arquivo novo e **Update the stack**. As músicas ficam no
 volume. Para voltar a usar só o notebook, apague `data-computador/ponte`.
+
+## Tela da TV
+
+Cada tela tem a sua fila e o seu QR code. No navegador do notebook (com o atalho ligado):
+`http://localhost:8000/tv.html?tela=sala`.
+
+Para uma TV, o link com a chave dela (não compartilhe) sai de:
+`uv run python -m karaoke --tv sala`
+
+Controle: setas escolhem, **OK** toca e pausa, seta direita pula, seta para cima liga a voz
+guia, **Voltar** sai. As músicas já prontas ganham o áudio da TV na primeira vez que o
+notebook ligar depois da atualização.

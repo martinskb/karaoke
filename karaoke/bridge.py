@@ -11,7 +11,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-FILES = ("instrumental.flac", "lead.flac", "backing.flac", "melody.json", "timing.json")
+FILES = ("instrumental.flac", "lead.flac", "backing.flac", "melody.json", "timing.json", "tv.m4a", "guia.m4a")
 MAX_BYTES = 200 * 1024 * 1024
 DONE = ("pronta", "sem_letra", "erro")
 
@@ -51,12 +51,19 @@ class Dispatch:
         return id in self._jobs and self._jobs[id]["until"] > self.clock()
 
     def pending(self) -> int:
-        return len(self._jobs)
+        return sum(not job.get("refresh") for job in self._jobs.values())
 
     def start(self):
         for meta in self.library.list():
-            if meta["state"] not in DONE:
+            # música pronta de antes da TV: volta ao computador só para ganhar o áudio leve
+            old = meta["state"] == "pronta" and not (self.library.dir(meta["id"]) / "guia.m4a").exists()
+            if meta["state"] not in DONE or old:
                 self.add(meta["id"])
+                if old:  # só enfeite: não conta no limite nem passa na frente de pedido
+                    self._jobs[meta["id"]]["refresh"] = True
+
+    def _playable(self, id: str) -> bool:
+        return self.library.get(id)["state"] == "pronta" and bool(self.library.read_timing(id))
 
     def online(self) -> bool:
         # ocioso ele pede trabalho a cada 10 s; ocupado, avisa a cada 5 s
@@ -74,7 +81,7 @@ class Dispatch:
     def claim(self) -> tuple[str, str] | None:
         with self._lock:
             self.seen = self.clock()
-            for id, job in list(self._jobs.items()):
+            for id, job in sorted(self._jobs.items(), key=lambda pair: pair[1].get("refresh", False)):
                 meta = self.library.get(id)
                 if not meta:
                     del self._jobs[id]
@@ -111,6 +118,8 @@ class Dispatch:
             for name in FILES:
                 if (staging / name).exists() and (name != "timing.json" or fields["state"] == "pronta"):
                     os.replace(staging / name, self.library.dir(id) / name)
+            if self._playable(id) and fields["state"] != "pronta":  # refazer falhou: segue tocando
+                fields = {"art": fields["art"] or self.library.get(id).get("art")}
             self.library.update(id, **fields)  # por último: só agora aparece pronta
             shutil.rmtree(staging, ignore_errors=True)
             del self._jobs[id]

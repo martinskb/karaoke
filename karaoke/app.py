@@ -152,15 +152,16 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None) -> FastAP
         return FileResponse(path, media_type="application/json")
 
     @app.get("/api/songs/{id}/audio/{track}")
-    def audio(id: str, track: Literal["instrumental", "lead", "backing"]):
+    def audio(id: str, track: Literal["instrumental", "lead", "backing", "tv", "guia"]):
         song(id)
-        path = library.dir(id) / f"{track}.flac"
+        suffix, kind = ("m4a", "audio/mp4") if track in ("tv", "guia") else ("flac", "audio/flac")
+        path = library.dir(id) / f"{track}.{suffix}"
         if not path.exists():
             raise HTTPException(404, "áudio ainda não existe")
         # a faixa de uma música não muda: o navegador guarda e não baixa de novo
-        return FileResponse(path, media_type="audio/flac", headers={"Cache-Control": "private, max-age=604800"})
+        return FileResponse(path, media_type=kind, headers={"Cache-Control": "private, max-age=604800"})
 
-    guest.add_routes(app, library, jobs, queue, lan, invite)
+    guest.add_routes(app, library, jobs, queue, lan, invite, key)
     if isinstance(jobs, bridge.Dispatch):
         bridge.add_worker_routes(app, library, jobs)
 

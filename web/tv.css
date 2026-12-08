@@ -1,0 +1,48 @@
+/* Encarte aberto na TV: lido do sofá, só com o controle. Fire Stick enxerga 960×540. */
+@font-face { font-family: Encarte; src: url(fonts/bricolage.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
+:root { --hue: 45; --accent: hsl(45 100% 65%); --paper: #fff; --rule: #ffffff26; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body { height: 100vh; overflow: hidden; color: var(--paper); font: 2.8vh/1.35 Encarte, sans-serif; cursor: default;
+  background: radial-gradient(120% 100% at 20% 0%, hsl(var(--hue) 55% 22%), hsl(var(--hue) 60% 5%) 75%); }
+ul, ol { list-style: none; }
+#art { position: fixed; inset: 0 40% 0 0; z-index: -1; background: center / cover; opacity: .45; -webkit-mask-image: radial-gradient(90% 85% at 30% 30%, #000 25%, transparent 78%); mask-image: radial-gradient(90% 85% at 30% 30%, #000 25%, transparent 78%); }
+.playing #art { inset: 0; opacity: .35; }
+
+#home { display: grid; grid-template-columns: minmax(0, 1fr) 30vw; gap: 4vw; height: 100vh; padding: 6vh 5vw; }
+#pick { display: flex; flex-direction: column; min-height: 0; }
+#title { font-size: 10vh; font-weight: 800; line-height: 1.02; letter-spacing: -.03em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; }
+#artist { min-height: 1.35em; margin: 1vh 0 3vh; opacity: .7; }
+#list { flex: 1; min-height: 0; overflow: hidden; }
+#list button { width: 100%; display: flex; gap: 2vw; align-items: baseline; padding: 1.4vh 1vw; border: 0; border-bottom: 1px solid var(--rule); background: none; color: inherit; font: inherit; text-align: left; }
+#list b { flex: 1; font-size: 4.2vh; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#list small { font-size: 2.6vh; opacity: .8; white-space: nowrap; }
+#list button:focus { outline: 0; border-radius: 1vh; background: var(--accent); color: #0b0d12; }
+#list button:focus small { opacity: .8; }
+aside { display: flex; flex-direction: column; min-height: 0; }
+#invite { align-self: flex-end; width: 22vw; padding: 2.5vh; border-radius: 1vh; background: var(--paper); color: #0b0d12; rotate: -2deg; box-shadow: 0 3vh 8vh #000c; }
+#invite strong { display: block; font-size: 3.6vh; line-height: 1.1; margin-bottom: 1.5vh; }
+#invite img { display: block; width: 100%; background: #fff; }
+#invite figcaption { margin-top: 1vh; font-size: 2.2vh; }
+h2 { margin: 4vh 0 1vh; font-size: 3vh; }
+#queue { overflow: hidden; min-height: 0; }
+#queue li { padding: 1vh 0; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#queue small { display: block; opacity: .8; }
+
+#stage { display: flex; flex-direction: column; height: 100vh; padding: 5vh 5vw; }
+#stage header { display: flex; justify-content: space-between; gap: 3vw; }
+#upnext { text-align: right; opacity: .75; }
+#words { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 4vh; }
+#count { min-height: 1.1em; font-size: 12vh; font-weight: 800; color: var(--accent); }
+#current { max-width: 22ch; font-size: min(6.5vw, 11vh); font-weight: 800; line-height: 1.08; letter-spacing: -.015em; }
+#current span { background: linear-gradient(90deg, var(--accent) var(--p, 0%), #fff var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#next { max-width: 40ch; margin-top: 1.5vh; font-size: min(3vw, 5vh); opacity: .5; }
+#progress { height: .6vh; background: var(--rule); }
+#progress i { display: block; height: 100%; width: 0; background: var(--accent); }
+#keys { margin-top: 1.5vh; font-size: 2.2vh; opacity: .55; }
+#paused { position: fixed; top: 40%; left: 5vw; font-size: 9vh; font-weight: 800; }
+
+#msg, #off { position: fixed; left: 5vw; right: 5vw; padding: 1.2vh 2vw; border-radius: 1vh; background: #000b; border-left: .8vh solid var(--accent); font-weight: 600; }
+#msg { top: 2vh; }
+#msg:empty { display: none; }
+#off { bottom: 1.5vh; font-size: 2.4vh; }

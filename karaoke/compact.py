@@ -1,0 +1,20 @@
+"""Áudios leves para a TV: um só arquivo, sem separar faixas no Fire Stick."""
+import os
+import subprocess
+from pathlib import Path
+
+STEMS = ("instrumental", "backing", "lead")
+
+
+def make(song: Path):
+    # "tv" é a base com os vocais de apoio; "guia" soma a voz principal
+    for name, tracks in (("tv", STEMS[:2]), ("guia", STEMS)):
+        out, part = song / f"{name}.m4a", song / f"{name}.parte"
+        if out.exists():
+            continue
+        inputs = [arg for track in tracks for arg in ("-i", song / f"{track}.flac")]
+        mix = f"amix=inputs={len(tracks)}:normalize=0,alimiter=limit=0.95:level=false"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", mix, "-c:a", "aac",
+                        "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4", part],
+                       check=True, capture_output=True, text=True)
+        os.replace(part, out)

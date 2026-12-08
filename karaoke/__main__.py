@@ -40,12 +40,21 @@ mode.add_argument("--rede", action="store_true", help="deixa celulares do mesmo 
 mode.add_argument("--ponte", action="store_true", help="só guarda e entrega; o computador prepara")
 mode.add_argument("--computador", metavar="URL", help="prepara as músicas da ponte e abre a tela aqui")
 mode.add_argument("--migrar", metavar="URL", help="copia para a ponte as músicas já prontas daqui")
+mode.add_argument("--tv", metavar="TELA", help="mostra o link que a TV abre (ex.: sala)")
 parser.add_argument("--dados", type=Path, help="pasta dos dados")
 parser.add_argument("--endereco", help="IP pelo qual os celulares chegam à ponte")
 parser.add_argument("--porta", type=int, default=8000)
 args = parser.parse_args()
 
-if args.migrar:
+if args.tv:
+    from karaoke.guest import SCREEN, tv_key
+
+    bridge_file = ROOT / "data-computador" / "ponte"
+    if not SCREEN.fullmatch(args.tv) or not bridge_file.exists():
+        raise SystemExit("use um nome curto (letras minúsculas, números) depois de ligar a ponte com --migrar")
+    key = read_key(ROOT / "data-computador", create=False)
+    print(f"{bridge_file.read_text().strip()}/entrar-tv?k={tv_key(key)}&tela={args.tv}")
+elif args.migrar:
     from karaoke import migrate
 
     key = read_key(ROOT / "data-computador", create=False)

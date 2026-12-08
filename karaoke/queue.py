@@ -27,21 +27,22 @@ class Queue:
         tmp.write_text(json.dumps(items, ensure_ascii=False))
         os.replace(tmp, self.path)
 
-    def add(self, song_id: str, name: str, owner) -> dict:
+    def add(self, song_id: str, name: str, owner, screen: str = "") -> dict:
         with self._lock:
             items = self._read()
             if len(items) >= TOTAL:
                 raise Full("a fila está cheia")
             if owner and sum(i["owner"] == owner for i in items) >= PER_OWNER:
                 raise Full(f"você já tem {PER_OWNER} músicas na fila")
-            item = {"item": secrets.token_urlsafe(8), "song_id": song_id, "name": name, "owner": owner}
+            item = {"item": secrets.token_urlsafe(8), "song_id": song_id, "name": name, "owner": owner, "screen": screen}
             self._write([*items, item])
             return {k: item[k] for k in ("item", "song_id", "name")}
 
-    def remove(self, item_id: str, owner=None) -> bool:
+    def remove(self, item_id: str, owner=None, screen: str | None = None) -> bool:
         with self._lock:
             items = self._read()
-            keep = [i for i in items if i["item"] != item_id or (owner and i["owner"] != owner)]
+            keep = [i for i in items if i["item"] != item_id or (owner and i["owner"] != owner)
+                    or (screen is not None and i.get("screen", "") != screen)]
             self._write(keep)
             return len(keep) < len(items)
 
@@ -49,9 +50,9 @@ class Queue:
         with self._lock:
             self._write([i for i in self._read() if i["song_id"] != song_id])
 
-    def view(self, owner) -> list:
+    def view(self, owner, screen: str = "") -> list:
         return [
             {"item": i["item"], "song_id": i["song_id"], "name": i["name"],
              "mine": owner is not None and i["owner"] == owner}
-            for i in self._read()
+            for i in self._read() if i.get("screen", "") == screen
         ]
