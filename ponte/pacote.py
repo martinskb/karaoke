@@ -1,8 +1,10 @@
-"""Gera em dist/ o que se leva ao Portainer: o código da ponte e a pilha com a chave.
+"""Gera dist/pilha.yml: um arquivo só, com o código da ponte e a chave, para o Portainer.
 
 Uso: uv run python ponte/pacote.py [IP do Umbrel]
 """
 
+import base64
+import io
 import os
 import secrets
 import sys
@@ -11,6 +13,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8420
+CHUNK = 40_000  # o Dockerfile recusa linhas acima de 64 KB
+
+# Só a ponte: guarda e entrega. Nada de torch nem GPU (isso fica no notebook).
+DOCKERFILE = """FROM python:3.12-slim
+WORKDIR /app
+{payload}
+RUN base64 -d p.b64 | tar xz && rm p.b64
+RUN pip install --no-cache-dir -r ponte/requirements.txt
+RUN useradd -u 1000 -m karaoke && mkdir /dados && chown karaoke /dados
+USER karaoke
+VOLUME /dados
+ENV PYTHONUNBUFFERED=1"""
 
 
 def make(root: Path, ip: str) -> Path:
@@ -18,19 +32,24 @@ def make(root: Path, ip: str) -> Path:
     if not key_file.exists():
         key_file.parent.mkdir(parents=True, exist_ok=True)
         _secret(key_file, secrets.token_urlsafe(32))
-    dist = root / "dist"
-    dist.mkdir(exist_ok=True)
-    with tarfile.open(dist / "karaoke-ponte.tar.gz", "w:gz") as tar:
-        tar.add(root / "ponte" / "Dockerfile", "Dockerfile")
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:gz") as tar:
         for name in ("ponte/requirements.txt", "karaoke", "web"):
             tar.add(root / name, name, filter=lambda i: None if "__pycache__" in i.name else i)
-    _secret(dist / "pilha.yml", f"""# Cole no Portainer (Stacks > Add stack). Tem a chave da casa: não compartilhe.
-# Antes: Images > Build a new image > Upload, nome karaoke-ponte:latest (senão dá "No such image").
+    code = base64.b64encode(packed.getvalue()).decode()
+    payload = "\n".join(f"RUN echo {code[i:i + CHUNK]} >> p.b64" for i in range(0, len(code), CHUNK))
+    dockerfile = "".join(f"        {line}\n" for line in DOCKERFILE.format(payload=payload).splitlines())
+    path = root / "dist" / "pilha.yml"
+    path.parent.mkdir(exist_ok=True)
+    _secret(path, f"""# Portainer: Stacks > Add stack > Upload. Tem a chave da casa: não compartilhe.
 services:
   karaoke:
     image: karaoke-ponte:latest
-    pull_policy: never
-    restart: unless-stopped
+    pull_policy: build
+    build:
+      context: .
+      dockerfile_inline: |
+{dockerfile}    restart: unless-stopped
     command: ["python", "-m", "karaoke", "--ponte", "--dados", "/dados", "--porta", "{PORT}", "--endereco", "{ip}"]
     environment:
       KARAOKE_CHAVE: "{key_file.read_text().strip()}"
@@ -40,7 +59,7 @@ services:
 volumes:
   dados: {{}}
 """)
-    return dist
+    return path
 
 
 def _secret(path: Path, text: str):

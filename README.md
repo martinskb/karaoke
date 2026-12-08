@@ -53,13 +53,13 @@ A ponte cria o arquivo `chave` na pasta de dados dela; copie para `data-computad
 
 O Umbrel guarda as músicas e a fila; o notebook prepara as novas. Uma vez só:
 
-1. Gere o pacote: `uv run python ponte/pacote.py` (cria `dist/`).
-2. No Portainer do Umbrel (porta 9000): **Images > Build a new image > Upload**, nome
-   `karaoke-ponte:latest`, arquivo `dist/karaoke-ponte.tar.gz`, caminho do Dockerfile `Dockerfile`.
-3. **Stacks > Add stack**, nome `karaoke`, cole o conteúdo de `dist/pilha.yml` (tem a chave da
-   casa: não compartilhe) e **Deploy**.
+1. Gere o arquivo: `uv run python ponte/pacote.py` (cria `dist/pilha.yml`, com o código e a
+   chave da casa: não compartilhe).
+2. No Portainer do Umbrel (porta 9000): **Stacks > Add stack**, nome `karaoke`, método
+   **Upload**, escolha `dist/pilha.yml`.
+3. **Deploy the stack** (a primeira vez leva alguns minutos).
 4. Leve as músicas já prontas: `uv run python -m karaoke --migrar http://192.168.3.69:8420`.
    A partir daí o atalho **Karaokê** usa o Umbrel.
 
-Para atualizar a ponte: repita 1 e 2 e, na pilha, **Update the stack**. As músicas ficam no
+Para atualizar a ponte: gere de novo e, na pilha, cole o arquivo novo e **Update the stack**. As músicas ficam no
 volume. Para voltar a usar só o notebook, apague `data-computador/ponte`.
