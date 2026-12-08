@@ -109,3 +109,4 @@ footer { display: flex; flex-direction: column; gap: .5rem; padding: .75rem 4vw 
 li .thumb { width: 6rem; height: 3.4rem; border-radius: .4rem; object-fit: cover; }
 #songTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header .chrome { flex-wrap: nowrap; }
+header button { white-space: nowrap; }
