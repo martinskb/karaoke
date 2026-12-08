@@ -1,3 +1,4 @@
+from karaoke import timing
 from karaoke.timing import best_fit, choose, shifted, windows
 
 
@@ -62,3 +63,38 @@ def test_windows_are_ordered_and_never_negative():
     got = windows(shifted(lrc_at(0, 3, 40), -2.0))
     assert all(0 <= w["start"] < w["end"] for w in got)
     assert all(a["end"] <= b["start"] for a, b in zip(got, got[1:]))
+
+
+def _line(*spans):
+    words = [{"text": f"w{i}", "start": a, "end": b, "probability": 0.5} for i, (a, b) in enumerate(spans)]
+    return {"text": "x", "start": spans[0][0], "end": spans[-1][1], "words": words}
+
+
+def test_squashed_line_is_aligned_again():
+    healthy, broken = _line((0.0, 1.0), (1.0, 2.0)), _line((3.0, 5.0), (5.0, 5.0), (5.0, 5.0))
+    better = _line((3.0, 4.0), (4.0, 5.0), (5.0, 7.0))["words"]
+    asked = []
+    lines = timing.repair([healthy, broken], lambda i: asked.append(i) or better, [])
+    assert asked == [1]
+    assert lines[0] == healthy
+    assert (lines[1]["words"], lines[1]["start"], lines[1]["end"]) == (better, 3.0, 7.0)
+
+
+def test_retry_that_is_not_better_is_ignored():
+    broken = _line((3.0, 5.0), (5.0, 5.0), (5.0, 5.0))
+    worse = _line((3.0, 3.0), (3.0, 3.0), (3.0, 5.0))["words"]
+    assert timing.repair([broken], lambda i: worse, []) == [broken]
+    assert timing.repair([broken], lambda i: [], []) == [broken]
+
+
+def test_word_does_not_fill_during_a_breath():
+    line = _line((36.0, 38.9), (38.9, 41.0), (41.0, 42.0))
+    fixed = timing.repair([line], lambda i: [], [[30.0, 40.1], [40.8, 45.0]])[0]["words"]
+    assert [(w["start"], w["end"]) for w in fixed] == [(36.0, 38.9), (40.8, 41.0), (41.0, 42.0)]
+
+
+def test_window_follows_the_voice_past_an_early_end_mark():
+    lrc = [{"text": "a", "start": 37.12, "end": 41.07}, {"text": "b", "start": 45.12, "end": 47.0}]
+    voiced = [[26.55, 40.1], [40.85, 45.05], [46.6, 55.0]]
+    assert timing.windows(lrc, voiced)[0]["end"] == 44.85
+    assert timing.windows(lrc, [[36.0, 40.0]])[0]["end"] == 40.87  # solo depois: fica a marca

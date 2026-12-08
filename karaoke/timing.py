@@ -38,14 +38,45 @@ def best_fit(candidates: list, voiced: list):
     return index, fits[index][1]
 
 
-def windows(lrc: list) -> list:
+def windows(lrc: list, voiced: list = ()) -> list:
     """Trecho de áudio em que cada linha é alinhada: em ordem, sem sobrepor."""
     result, floor = [], 0.0
-    for line in lrc:
+    for i, line in enumerate(lrc):
         start = max(line["start"] - 0.2, floor)
-        end = max(min(line["end"], line["start"] + 12) - 0.2, start + 0.1)
+        # a marca de fim do LRCLIB pode vir cedo: se a voz continua antes da próxima linha, vai junto
+        limit = lrc[i + 1]["start"] if i + 1 < len(lrc) else line["end"]
+        sung = max((min(e, limit) for s, e in voiced if s < limit and e > line["start"]), default=0)
+        end = max(min(max(line["end"], sung), line["start"] + 12) - 0.2, start + 0.1)
         result.append({"start": round(start, 3), "end": round(end, 3), "text": line["text"]})
         floor = result[-1]["end"]
+    return result
+
+
+def squashed(words: list) -> int:
+    """Palavras sem duração: o alinhador desistiu e empilhou tudo num instante."""
+    return sum(w["end"] - w["start"] < 0.05 for w in words)
+
+
+def _after_breath(word: dict, voiced: list) -> dict:
+    for (_, quiet), (back, _) in zip(voiced, voiced[1:]):
+        if word["start"] < back < word["end"] - 0.1 and back - quiet >= 0.5:
+            return word | {"start": back}
+    return word
+
+
+def repair(lines: list, realign, voiced: list) -> list:
+    """Refaz sozinha (realign(i) -> palavras) cada linha espremida, se sair melhor."""
+    result = []
+    for i, line in enumerate(lines):
+        words = line["words"]
+        if squashed(words) >= 2:
+            again = realign(i)
+            if again and squashed(again) < squashed(words):
+                words = again
+        words = [_after_breath(w, voiced) for w in words]
+        if words != line["words"]:
+            line = line | {"words": words, "start": words[0]["start"], "end": words[-1]["end"]}
+        result.append(line)
     return result
 
 

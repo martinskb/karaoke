@@ -1,13 +1,14 @@
 """candidates.json (letras com tempo) ou lines.txt, + lead.flac -> align.json. Uso: python -m karaoke.gpu.align <pasta> <idioma>"""
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 import stable_whisper
 
-from karaoke.timing import best_fit, shifted, windows
+from karaoke.timing import best_fit, repair, shifted, windows
 
 
 def voiced_intervals(path: Path, hop: float = 0.05) -> list:
@@ -28,16 +29,21 @@ def voiced_intervals(path: Path, hop: float = 0.05) -> list:
     return [[round(float(s), 3), round(float(e), 3)] for s, e in spans if e - s >= 0.2]
 
 
+def _word(w, offset: float = 0.0) -> dict:
+    return {"text": w.word, "start": round(float(w.start) + offset, 3), "end": round(float(w.end) + offset, 3),
+            "probability": float(w.probability or 0)}
+
+
 def main(song: Path, language: str):
     lead = str(song / "lead.flac")
     voiced = voiced_intervals(song / "lead.flac")
     anchors = song / "candidates.json"
     model = stable_whisper.load_model("large-v3-turbo")
-    choice, shift = None, 0.0
+    choice, shift, segments = None, 0.0, None
     if anchors.exists():
         candidates = json.loads(anchors.read_text())
         choice, shift = best_fit(candidates, voiced)
-        segments = windows(shifted(candidates[choice], shift))
+        segments = windows(shifted(candidates[choice], shift), voiced)
         result = model.align_words(lead, segments, language=language, regroup=False)  # 1 segmento = 1 linha
     else:
         result = model.align(lead, (song / "lines.txt").read_text(), language=language, original_split=True)
@@ -48,14 +54,26 @@ def main(song: Path, language: str):
                 "text": s.text.strip(),
                 "start": round(float(s.start), 3),
                 "end": round(float(s.end), 3),
-                "words": [
-                    {"text": w.word, "start": round(float(w.start), 3), "end": round(float(w.end), 3),
-                     "probability": float(w.probability or 0)}
-                    for w in s.words
-                ],
+                "words": [_word(w) for w in s.words],
             }
             for s in result.segments
         ]
+        audio, rate = sf.read(lead, always_2d=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            def realign(i):
+                # a janela da linha: a do LRCLIB, ou até a linha seguinte
+                span = segments[i] if segments and len(segments) == len(lines) else {
+                    "start": lines[i]["start"],
+                    "end": lines[i + 1]["start"] if i + 1 < len(lines) else lines[i]["end"] + 2}
+                begin = max(span["start"] - 0.4, 0)
+                clip = str(Path(tmp) / "line.wav")
+                sf.write(clip, audio[int(begin * rate):int((span["end"] + 0.1) * rate)], rate)
+                again = model.align(clip, lines[i]["text"], language=language, regroup=False)
+                if again is None:
+                    return []
+                return [_word(w, begin) for s in again.segments for w in s.words]
+
+            lines = repair(lines, realign, voiced)
     out = {"lines": lines, "voiced": voiced, "choice": choice, "shift": shift}
     (song / "align.json").write_text(json.dumps(out, ensure_ascii=False))
 
