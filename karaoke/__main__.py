@@ -50,8 +50,13 @@ if args.migrar:
 
     key = read_key(ROOT / "data-computador", create=False)
     with httpx.Client(base_url=args.migrar, headers={"Authorization": f"Bearer {key}"}, timeout=120) as client:
-        copied, kept = migrate.send(client, Library((args.dados or ROOT / "data") / "songs"))
+        copied, kept, left = migrate.send(client, Library((args.dados or ROOT / "data") / "songs"))
+        seen = client.get("/api/status").json()["you"]
     print(f"{copied} copiadas, {kept} já estavam na ponte.")
+    for title, why in left:
+        print(f"Ficou de fora: {title} ({why})")
+    # se o Docker esconder o IP de quem chega, todos os celulares viram a mesma pessoa
+    print(f"A ponte vê este computador como {seen} (o esperado é {lan_ip()}).")
     # daqui em diante o atalho liga este computador a essa ponte
     (ROOT / "data-computador" / "ponte").write_text(args.migrar)
 elif args.computador:

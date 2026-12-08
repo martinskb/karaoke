@@ -25,6 +25,7 @@ def make(root: Path, ip: str) -> Path:
         for name in ("ponte/requirements.txt", "karaoke", "web"):
             tar.add(root / name, name, filter=lambda i: None if "__pycache__" in i.name else i)
     _secret(dist / "pilha.yml", f"""# Cole no Portainer (Stacks > Add stack). Tem a chave da casa: não compartilhe.
+# Antes: Images > Build a new image > Upload, nome karaoke-ponte:latest (senão dá "No such image").
 services:
   karaoke:
     image: karaoke-ponte:latest

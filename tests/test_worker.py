@@ -114,9 +114,21 @@ def test_songs_made_before_the_bridge_are_copied_over_once(env):
         (local.dir(old) / name).write_text(name)
     local.write_timing(old, {"lines": [], "offset": 1.5})
     local.create(META | {"id": "yyyyyyyyyyy", "state": "separando"})  # incompleta: fica
-    assert migrate.send(client, local) == (1, 0)
+    assert migrate.send(client, local) == (1, 0, [])
     assert remote.get(old)["state"] == "pronta" and remote.get(old)["art"] == "capa"
     assert remote.read_timing(old)["offset"] == 1.5
     assert (remote.dir(old) / "lead.flac").read_text() == "lead.flac"
     assert remote.get("yyyyyyyyyyy") is None
-    assert migrate.send(client, local) == (0, 1)
+    assert migrate.send(client, local) == (0, 1, [])
+
+
+def test_one_bad_song_does_not_stop_the_others(env):
+    client, remote, local, dispatch, _, _ = env
+    local.create(META | {"id": "wwwwwwwwwww", "title": "longa demais", "state": "pronta", "duration": 2000})
+    local.create(META | {"id": "vvvvvvvvvvv", "title": "ocupada", "state": "pronta"})
+    local.create(META | {"id": "zzzzzzzzzzz", "state": "sem_letra"})
+    remote.create(META | {"id": "vvvvvvvvvvv", "title": "ocupada"})
+    dispatch.reserve("vvvvvvvvvvv")
+    copied, kept, left = migrate.send(client, local)
+    assert (copied, kept) == (1, 0)
+    assert [title for title, _ in left] == ["longa demais", "ocupada"]
