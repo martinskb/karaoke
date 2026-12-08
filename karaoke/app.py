@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from karaoke import guest, lyrics, youtube
+from karaoke import bridge, guest, lyrics, youtube
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 Language = Literal["pt", "en", "ja"]
@@ -161,6 +161,8 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None) -> FastAP
         return FileResponse(path, media_type="audio/flac", headers={"Cache-Control": "private, max-age=604800"})
 
     guest.add_routes(app, library, jobs, queue, lan, invite)
+    if isinstance(jobs, bridge.Dispatch):
+        bridge.add_worker_routes(app, library, jobs)
 
     if WEB.exists():
         app.mount("/", StaticFiles(directory=WEB, html=True))
