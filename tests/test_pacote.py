@@ -1,5 +1,6 @@
 import base64
 import io
+import os
 import runpy
 import tarfile
 from pathlib import Path
@@ -14,6 +15,7 @@ def test_one_file_carries_the_code_and_the_house_key(tmp_path):
         (tmp_path / name).mkdir(parents=True)
     for name in ("karaoke/app.py", "karaoke/__pycache__/x.pyc", "web/index.html", "ponte/requirements.txt"):
         (tmp_path / name).write_text("x")
+    (tmp_path / "web" / "grande").write_bytes(os.urandom(30_000))  # força várias linhas
     make = runpy.run_path(str(ROOT / "ponte" / "pacote.py"))["make"]
     path = make(tmp_path, "10.0.0.5")
     key = (tmp_path / "data-computador" / "chave").read_text()
@@ -23,7 +25,7 @@ def test_one_file_carries_the_code_and_the_house_key(tmp_path):
     service = yaml.safe_load(text)["services"]["karaoke"]
     assert service["environment"]["KARAOKE_CHAVE"] == key and "10.0.0.5" in service["command"]
     lines = service["build"]["dockerfile_inline"].splitlines()
-    assert max(map(len, lines)) < 65_000  # limite de linha do Dockerfile
+    assert max(map(len, text.splitlines())) < 10_000  # o Kate quebra linhas maiores ao abrir
     payload = "".join(line.split()[2] for line in lines if line.startswith("RUN echo "))
     with tarfile.open(fileobj=io.BytesIO(base64.b64decode(payload))) as tar:
         names = tar.getnames()

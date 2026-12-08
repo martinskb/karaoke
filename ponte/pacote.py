@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8420
-CHUNK = 40_000  # o Dockerfile recusa linhas acima de 64 KB
+CHUNK = 4_000  # o Kate quebra linhas acima de 10 mil letras, e o arquivo colado vem estragado
 
 # Só a ponte: guarda e entrega. Nada de torch nem GPU (isso fica no notebook).
 DOCKERFILE = """FROM python:3.12-slim
