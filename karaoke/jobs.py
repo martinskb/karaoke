@@ -1,0 +1,98 @@
+import json
+import queue
+import subprocess
+import sys
+import threading
+
+from karaoke import lyrics, youtube
+from karaoke.timing import choose
+
+DONE = ("pronta", "sem_letra", "erro")
+
+
+class Jobs:
+    """Fila com um trabalho por vez: a GPU de 6 GB não aguenta dois."""
+
+    def __init__(self, library, run=subprocess.run):
+        self.library = library
+        self.run = run
+        self._queue = queue.Queue()
+        self._pending = {}  # id -> quantas vezes está na fila
+        self._lock = threading.Lock()
+
+    def add(self, id: str):
+        with self._lock:
+            self._pending[id] = self._pending.get(id, 0) + 1
+        self.library.update(id, state="fila", error=None)
+        self._queue.put(id)
+
+    def busy(self, id: str) -> bool:
+        return id in self._pending
+
+    def start(self):
+        for meta in self.library.list():
+            if meta["state"] not in DONE:
+                self.add(meta["id"])
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _loop(self):
+        while True:
+            id = self._queue.get()
+            try:
+                self.process(id)
+            finally:
+                with self._lock:
+                    self._pending[id] -= 1
+                    if not self._pending[id]:
+                        del self._pending[id]
+
+    def _gpu(self, step: str, *args):
+        self.run([sys.executable, "-m", f"karaoke.gpu.{step}", *map(str, args)],
+                 check=True, capture_output=True, text=True)
+
+    def process(self, id: str):
+        lib = self.library
+        try:
+            meta, song = lib.get(id), lib.dir(id)
+            if not any(p.suffix != ".part" for p in song.glob("source.*")):
+                lib.update(id, state="baixando")
+                youtube.download(id, song)
+            if not all((song / f"{n}.flac").exists() for n in ("instrumental", "lead", "backing")):
+                lib.update(id, state="separando")
+                self._gpu("separate", song)
+
+            query = lyrics.clean_title(meta["title"])
+            if not meta.get("art"):
+                try:
+                    lib.update(id, art=lyrics.find_art(query))
+                except Exception:
+                    pass  # capa é enfeite
+
+            found = meta.get("lyrics")
+            if not found:
+                try:
+                    found = lyrics.pick(lyrics.search_lyrics(query), meta["duration"])
+                except Exception:
+                    found = None  # site fora do ar: o usuário escolhe depois
+                if not found:
+                    lib.update(id, state="sem_letra")
+                    return
+                lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
+
+            lib.update(id, state="alinhando")
+            self._align(id, found, meta["language"])
+            lib.update(id, state="pronta", error=None)
+        except Exception as e:
+            detail = (getattr(e, "stderr", None) or str(e)).strip().splitlines()
+            lib.update(id, state="erro", error=(detail[-1] if detail else type(e).__name__)[:300])
+
+    def _align(self, id: str, found: dict, language: str):
+        song = self.library.dir(id)
+        lrc = lyrics.parse_lrc(found["synced"]) if found.get("synced") else None
+        texts = [l["text"] for l in lrc] if lrc else [t.strip() for t in found["plain"].splitlines() if t.strip()]
+        if not texts:
+            raise ValueError("letra vazia")
+        (song / "lines.txt").write_text("\n".join(texts))
+        self._gpu("align", song, language)
+        result = json.loads((song / "align.json").read_text())
+        self.library.write_timing(id, choose(result["lines"], lrc, texts, result["voiced"]))

@@ -1,0 +1,86 @@
+import json
+import subprocess
+
+import httpx
+import pytest
+
+from karaoke import jobs as jobs_mod
+from karaoke.jobs import Jobs
+from karaoke.library import Library
+
+ID = "abcdefghijk"
+LYRICS = {"synced": "[00:01.00]um\n[00:03.00]dois", "plain": "um\ndois", "name": "x", "duration": 100}
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    lib = Library(tmp_path)
+    lib.create({"id": ID, "title": "T", "duration": 100, "language": "pt", "state": "fila",
+                "error": None, "lyrics": None, "art": None})
+    monkeypatch.setattr(jobs_mod.youtube, "download", lambda id, d: (d / "source.webm").write_text("x"))
+    monkeypatch.setattr(jobs_mod.lyrics, "search_lyrics", lambda q: [LYRICS])
+    monkeypatch.setattr(jobs_mod.lyrics, "find_art", lambda q: "art-url")
+    calls = []
+
+    def run(cmd, **kwargs):
+        step, song = cmd[2].rsplit(".", 1)[1], lib.dir(ID)
+        calls.append(step)
+        if step == "separate":
+            for name in ("instrumental", "lead", "backing"):
+                (song / f"{name}.flac").write_text("x")
+        else:
+            (song / "align.json").write_text(json.dumps({"lines": None, "voiced": []}))
+
+    return lib, Jobs(lib, run=run), calls, monkeypatch
+
+
+def raiser(error):
+    def f(*args, **kwargs):
+        raise error
+    return f
+
+
+def test_full_run(env):
+    lib, jobs, calls, _ = env
+    jobs.process(ID)
+    meta = lib.get(ID)
+    assert (meta["state"], meta["art"], calls) == ("pronta", "art-url", ["separate", "align"])
+    assert lib.read_timing(ID)["source"] == "linha"
+
+
+def test_lyrics_site_down_leaves_sem_letra(env):
+    lib, jobs, _, mp = env
+    mp.setattr(jobs_mod.lyrics, "search_lyrics", raiser(httpx.ConnectError("off")))
+    jobs.process(ID)
+    assert lib.get(ID)["state"] == "sem_letra"
+
+
+def test_art_failure_is_not_fatal(env):
+    lib, jobs, _, mp = env
+    mp.setattr(jobs_mod.lyrics, "find_art", raiser(httpx.ConnectError("off")))
+    jobs.process(ID)
+    assert (lib.get(ID)["state"], lib.get(ID)["art"]) == ("pronta", None)
+
+
+def test_gpu_failure_sets_erro(env):
+    lib, jobs, _, _ = env
+    jobs.run = raiser(subprocess.CalledProcessError(1, "x", stderr="Traceback\nCUDA out of memory\n"))
+    jobs.process(ID)
+    assert lib.get(ID)["state"] == "erro"
+    assert "CUDA out of memory" in lib.get(ID)["error"]
+
+
+def test_start_requeues_interrupted(env):
+    lib, jobs, _, mp = env
+    lib.create(dict(lib.get(ID), id="b" * 11, state="pronta"))
+    lib.update(ID, state="separando")
+    mp.setattr(jobs_mod.threading.Thread, "start", lambda self: None)
+    jobs.start()
+    assert jobs.busy(ID) and not jobs.busy("b" * 11)
+
+
+def test_partial_separation_runs_again(env):
+    lib, jobs, calls, _ = env
+    (lib.dir(ID) / "instrumental.flac").write_text("x")
+    jobs.process(ID)
+    assert "separate" in calls
