@@ -208,9 +208,9 @@ function showRoom(next) {
 $("#qrToggle").onclick = () => api("room", room.open ? "DELETE" : "POST").then(showRoom);
 
 // abre já com o QR pronto, a não ser que você o tenha desligado
-const refreshRoom = () => api("room").then((next) => (next && !next.open && !next.off ? api("room", "POST") : next)).then(showRoom);
-refreshRoom();
-setInterval(refreshRoom, 60000);
+api("room").then((next) => (next && !next.open && !next.off ? api("room", "POST") : next)).then(showRoom);
+// venceu com a tela aberta: some, e só volta se você pedir
+setInterval(() => api("room").then(showRoom), 60000);
 
 // ---------- letra ----------
 

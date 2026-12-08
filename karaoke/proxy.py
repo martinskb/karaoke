@@ -1,4 +1,5 @@
 """No computador: serve as páginas em localhost (o microfone exige) e repassa a API à ponte."""
+import posixpath
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -33,7 +34,9 @@ def create_proxy(bridge_url: str, key: str, transport: httpx.AsyncBaseTransport 
 
     @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
     async def forward(path: str, request: Request):
-        if path.startswith("computador") or ".." in path:
+        # o httpx resolve "." e "..": confere o caminho já resolvido
+        clean = posixpath.normpath(f"/api/{path}")
+        if ".." in path or not clean.startswith("/api/") or clean.startswith("/api/computador"):
             return JSONResponse({"detail": "não existe"}, status_code=404)
         forwarded = bridge.build_request(
             request.method, f"/api/{path}", params=request.query_params, content=await request.body(),

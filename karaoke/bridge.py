@@ -1,12 +1,13 @@
 """Ponte: não processa nada. Reserva trabalhos para o computador e recebe o resultado."""
 import hashlib
 import os
+import secrets
 import shutil
 import threading
 import time
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -23,9 +24,11 @@ def sha256(path) -> str:
 class Dispatch:
     """Mesmo contrato do Jobs (add, busy, pending, start), mas quem trabalha é outro."""
 
+    TRIES = 3
+
     def __init__(self, library, lease: float = 90, clock=time.monotonic):
         self.library, self.lease, self.clock = library, lease, clock
-        self._jobs = {}  # id -> fim da reserva (0 = esperando)
+        self._jobs = {}  # id -> {"until": fim da reserva, "token": quem pegou, "tries": quantas vezes}
         self._lock = threading.RLock()
 
     def staging(self, id: str):
@@ -39,10 +42,12 @@ class Dispatch:
             meta = self.library.get(id)
             if not (meta["state"] == "pronta" and self.library.read_timing(id)):
                 self.library.update(id, state="fila", error=None)
-            self._jobs[id] = 0.0
+            # pedido novo: o que sobrou da reserva anterior não vale mais
+            shutil.rmtree(self.staging(id), ignore_errors=True)
+            self._jobs[id] = {"until": 0.0, "token": None, "tries": 0}
 
     def busy(self, id: str) -> bool:
-        return self._jobs.get(id, 0.0) > self.clock()
+        return id in self._jobs and self._jobs[id]["until"] > self.clock()
 
     def pending(self) -> int:
         return len(self._jobs)
@@ -52,37 +57,43 @@ class Dispatch:
             if meta["state"] not in DONE:
                 self.add(meta["id"])
 
-    def claim(self) -> str | None:
+    def claim(self) -> tuple[str, str] | None:
         with self._lock:
-            for id in list(self._jobs):
-                if not self.library.get(id):
+            for id, job in list(self._jobs.items()):
+                meta = self.library.get(id)
+                if not meta:
                     del self._jobs[id]
-                elif not self.busy(id):
-                    self._jobs[id] = self.clock() + self.lease
-                    return id
+                elif self.busy(id):
+                    continue
+                elif job["tries"] >= self.TRIES:
+                    del self._jobs[id]
+                    if meta["state"] != "pronta":
+                        self.library.update(id, state="erro", error="o computador não conseguiu preparar")
+                else:
+                    job.update(until=self.clock() + self.lease, token=secrets.token_hex(16), tries=job["tries"] + 1)
+                    return id, job["token"]
             return None
 
-    def holds(self, id: str) -> bool:
-        return id in self._jobs and self.library.get(id) is not None
+    def holds(self, id: str, token: str) -> bool:
+        job = self._jobs.get(id)
+        return bool(job and job["token"] and job["token"] == token and self.library.get(id))
 
-    def beat(self, id: str, state: str) -> bool:
+    def beat(self, id: str, token: str, state: str) -> bool:
         with self._lock:
-            if not self.holds(id):
+            if not self.holds(id, token):
                 return False
-            self._jobs[id] = self.clock() + self.lease
+            self._jobs[id]["until"] = self.clock() + self.lease
             if self.library.get(id)["state"] != "pronta":
                 self.library.update(id, state=state)
             return True
 
-    def finish(self, id: str, fields: dict) -> bool:
+    def finish(self, id: str, token: str, fields: dict) -> bool:
         with self._lock:
-            staging = self.staging(id)
-            if not self.holds(id):
-                self._jobs.pop(id, None)
-                shutil.rmtree(staging, ignore_errors=True)
+            if not self.holds(id, token):
                 return False
+            staging = self.staging(id)
             for name in FILES:
-                if (staging / name).exists():
+                if (staging / name).exists() and (name != "timing.json" or fields["state"] == "pronta"):
                     os.replace(staging / name, self.library.dir(id) / name)
             self.library.update(id, **fields)  # por último: só agora aparece pronta
             shutil.rmtree(staging, ignore_errors=True)
@@ -90,7 +101,8 @@ class Dispatch:
             return True
 
 
-State = Literal["fila", "baixando", "separando", "analisando", "alinhando", "sem_letra", "erro", "pronta"]
+# o sinal de vida só diz em que passo está; quem declara o fim é o "pronto"
+State = Literal["fila", "baixando", "separando", "analisando", "alinhando"]
 Name = Literal[FILES]
 
 
@@ -109,9 +121,9 @@ def add_worker_routes(app: FastAPI, library, dispatch: Dispatch):
     """Só o anfitrião chega aqui: o porteiro nega /api/computador a convidado."""
     gone = HTTPException(410, "esse trabalho não vale mais")
 
-    def held(id: str):
+    def held(id: str, token: str):
         try:
-            if dispatch.holds(id):
+            if dispatch.holds(id, token):
                 return
         except ValueError:
             pass
@@ -119,34 +131,35 @@ def add_worker_routes(app: FastAPI, library, dispatch: Dispatch):
 
     @app.post("/api/computador/pegar")
     def claim():
-        if not (id := dispatch.claim()):
+        if not (job := dispatch.claim()):
             return Response(status_code=204)
+        id, token = job
         folder = library.dir(id)
-        return {"meta": library.get(id),
+        return {"token": token, "meta": library.get(id),
                 "files": {n: sha256(folder / n) for n in FILES if (folder / n).exists()}}
 
     @app.post("/api/computador/{id}/vivo")
-    def beat(id: str, new: Beat):
-        held(id)
-        dispatch.beat(id, new.state)
+    def beat(id: str, new: Beat, x_reserva: str = Header("")):
+        held(id, x_reserva)
+        dispatch.beat(id, x_reserva, new.state)
 
     @app.get("/api/computador/{id}/arquivo/{name}")
-    def download(id: str, name: Name):
-        held(id)
+    def download(id: str, name: Name, x_reserva: str = Header("")):
+        held(id, x_reserva)
         path = library.dir(id) / name
         if not path.exists():
             raise HTTPException(404, "não tenho esse arquivo")
         return FileResponse(path)
 
     @app.head("/api/computador/{id}/arquivo/{name}")
-    def have(id: str, name: Name):
-        held(id)
+    def have(id: str, name: Name, x_reserva: str = Header("")):
+        held(id, x_reserva)
         path = dispatch.staging(id) / name
         return Response(headers={"X-Sha256": sha256(path) if path.exists() else ""})
 
     @app.put("/api/computador/{id}/arquivo/{name}")
-    async def upload(id: str, name: Name, request: Request):
-        held(id)
+    async def upload(id: str, name: Name, request: Request, x_reserva: str = Header("")):
+        held(id, x_reserva)
         folder = dispatch.staging(id)
         folder.mkdir(parents=True, exist_ok=True)
         part, size = folder / f"{name}.parte", 0
@@ -157,12 +170,13 @@ def add_worker_routes(app: FastAPI, library, dispatch: Dispatch):
                     part.unlink()
                     raise HTTPException(413, "arquivo grande demais")
                 file.write(chunk)
+        held(id, x_reserva)  # a reserva pode ter mudado durante o envio
         os.replace(part, folder / name)
 
     @app.post("/api/computador/{id}/pronto")
-    def done(id: str, result: Result):
+    def done(id: str, result: Result, x_reserva: str = Header("")):
         try:
-            if dispatch.finish(id, result.model_dump()):
+            if dispatch.finish(id, x_reserva, result.model_dump()):
                 return
         except ValueError:
             pass

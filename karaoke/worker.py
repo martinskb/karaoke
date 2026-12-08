@@ -1,5 +1,6 @@
 """O computador: espelha a música da ponte, prepara com o Jobs de sempre e devolve."""
 import logging
+import os
 import threading
 import time
 
@@ -19,6 +20,7 @@ def work_once(client, library, jobs) -> bool:
     id = meta["id"]
     folder = library.dir(id)
     base = f"/api/computador/{id}"
+    client.headers["X-Reserva"] = job["token"]
 
     # a ponte é a verdade: meta e sincronia são os dela
     library.create(meta)
@@ -27,18 +29,21 @@ def work_once(client, library, jobs) -> bool:
         (folder / "timing.json").unlink(missing_ok=True)
     for name, digest in theirs.items():
         path = folder / name
-        # áudio e melodia não mudam; só baixa o que falta
-        if not path.exists() or (name == "timing.json" and sha256(path) != digest):
+        if not path.exists() or sha256(path) != digest:
             got = client.get(f"{base}/arquivo/{name}")
             got.raise_for_status()
-            path.write_bytes(got.content)
+            part = folder / f"{name}.parte"  # cópia cortada nunca vira arquivo
+            part.write_bytes(got.content)
+            os.replace(part, path)
 
     stop = threading.Event()
 
     def beat():
         while not stop.wait(BEAT):
             try:
-                client.post(f"{base}/vivo", json={"state": library.get(id)["state"]})
+                state = library.get(id)["state"]
+                if state not in ("pronta", "sem_letra", "erro"):
+                    client.post(f"{base}/vivo", json={"state": state})
             except Exception as error:  # sem rede por um instante
                 log.warning("sinal de vida falhou: %s", error)
 

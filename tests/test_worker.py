@@ -66,8 +66,8 @@ def test_interrupted_upload_resumes_without_resending(env):
     with pytest.raises(ConnectionError):
         worker.work_once(client, local, jobs)
     assert remote.get(ID)["state"] != "pronta"
-    dispatch.start()  # como se o prazo tivesse vencido
-    dispatch._jobs[ID] = 0
+    # como se o prazo tivesse vencido
+    dispatch._jobs[ID]["until"] = 0
     again = []
     mp.setattr(client, "put", lambda url, **kw: again.append(url.rsplit("/", 1)[1]) or real(url, **kw))
     worker.work_once(client, local, jobs)
@@ -94,3 +94,13 @@ def test_processing_error_reaches_the_bridge(env):
     jobs.run = boom
     worker.work_once(client, local, jobs)
     assert remote.get(ID)["state"] == "erro" and "CUDA" in remote.get(ID)["error"]
+
+
+def test_truncated_local_copy_is_replaced_not_sent_back(env):
+    client, remote, local, _, jobs, _ = env
+    worker.work_once(client, local, jobs)
+    (local.dir(ID) / "lead.flac").write_text("cort")  # download interrompido
+    client.put(f"/api/songs/{ID}/lyrics", json={"synced": "[00:02.00]dois", "plain": "dois", "name": "y", "language": "pt"})
+    worker.work_once(client, local, jobs)
+    assert (remote.dir(ID) / "lead.flac").read_text() == "lead"
+    assert (local.dir(ID) / "lead.flac").read_text() == "lead"

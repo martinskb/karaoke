@@ -30,6 +30,7 @@ def test_other_sites_cannot_use_it():
     assert client.post("/api/queue", json={}, headers={"Origin": "http://evil.example"}).status_code == 403
     assert client.get("/api/songs", headers={"Host": "evil.example"}).status_code == 400
     assert client.post("/api/computador/pegar").status_code == 404
+    assert client.post("/api/%2e/computador/pegar").status_code == 404
     assert seen == []
 
 
