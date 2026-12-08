@@ -1,0 +1,17 @@
+const last = (items, t) => items.findLastIndex((x) => x.start <= t);
+
+export function activeAt(timing, t) {
+  const now = t - timing.offset;
+  const line = last(timing.lines, now);
+  return { line, word: line < 0 ? -1 : last(timing.lines[line].words, now) };
+}
+
+export function shiftFrom(lines, i, newStart) {
+  const delta = newStart - lines[i].start;
+  const move = (x) => ({ ...x, start: x.start + delta, end: x.end + delta });
+  return lines.map((l, n) => {
+    if (n >= i) return { ...move(l), words: l.words.map(move) };
+    if (n === i - 1 && l.end > newStart) return { ...l, end: newStart };
+    return l;
+  });
+}
