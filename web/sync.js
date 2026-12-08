@@ -21,3 +21,15 @@ export function fill({ start, end }, t) {
   if (end <= start) return t >= start ? 1 : 0;
   return Math.min(1, Math.max(0, (t - start) / (end - start)));
 }
+
+// O que mostrar agora: a linha cantada, a próxima e a contagem antes de uma entrada.
+export function cue(timing, t) {
+  const now = t - timing.offset;
+  const { line } = activeAt(timing, t);
+  const current = timing.lines[line];
+  const next = timing.lines[line + 1];
+  const pause = next && next.start - (current?.end ?? 0) >= 4; // introdução ou solo
+  if (line >= 0 && !(pause && now > current.end + 0.6)) return { line, next: line + 1, count: null };
+  const left = next ? next.start - now : Infinity;
+  return { line: -1, next: line + 1, count: left <= 3 ? Math.ceil(left) : null };
+}

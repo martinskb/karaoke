@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, fill, shiftFrom } from "../web/sync.js";
+import { activeAt, cue, fill, shiftFrom } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -25,4 +25,22 @@ test("fill enche a palavra ao longo da duração dela", () => {
   const word = { start: 10, end: 12 };
   assert.deepEqual([9, 10, 11, 12, 15].map((t) => fill(word, t)), [0, 0, 0.5, 1, 1]);
   assert.equal(fill({ start: 10, end: 10 }, 10), 1);
+});
+
+const song = { offset: 0, lines: [{ start: 10, end: 12, words: [] }, { start: 12.5, end: 14, words: [] }, { start: 30, end: 33, words: [] }] };
+
+test("na introdução conta 3, 2, 1 até a primeira linha", () => {
+  assert.deepEqual(cue(song, 2), { line: -1, next: 0, count: null });
+  assert.deepEqual([7.2, 8.5, 9.5].map((t) => cue(song, t).count), [3, 2, 1]);
+});
+
+test("entre linhas coladas não conta; a linha fica até a próxima", () => {
+  assert.deepEqual(cue(song, 12.3), { line: 0, next: 1, count: null });
+});
+
+test("num solo a linha sai e a próxima ganha contagem", () => {
+  assert.deepEqual(cue(song, 14.3), { line: 1, next: 2, count: null });
+  assert.deepEqual(cue(song, 20), { line: -1, next: 2, count: null });
+  assert.deepEqual(cue(song, 28), { line: -1, next: 2, count: 2 });
+  assert.deepEqual(cue({ ...song, offset: 1 }, 29), { line: -1, next: 2, count: 2 });
 });

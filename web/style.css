@@ -32,6 +32,13 @@ footer > div { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: cente
   color: transparent;
 }
 #next { font-size: clamp(1.2rem, 3vw, 2.5rem); opacity: .55; }
+#count { margin: 0; min-height: 1.2em; font-size: clamp(2.5rem, 7vw, 6rem); font-weight: 800; color: #ffd54a; line-height: 1.2; }
+/* a próxima linha sobe para o lugar da atual */
+#current.enter { animation: rise .35s ease-out; }
+#next.enter { animation: appear .5s ease-out; }
+@keyframes rise { from { opacity: .4; transform: translateY(.9em) scale(.75); } }
+@keyframes appear { from { opacity: 0; transform: translateY(.6em); } }
+@media (prefers-reduced-motion: reduce) { #current.enter, #next.enter { animation: none; } }
 #marks { flex: 1; overflow: auto; margin: 0 auto; width: min(50rem, 100%); }
 #marks button { width: 100%; background: none; color: inherit; border: 0; text-align: left; }
 #marks .on button { color: #ffd54a; }

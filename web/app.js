@@ -2,7 +2,7 @@ import { drawLane } from "./lane.js";
 import { calibrate, listMics, openMic } from "./mic.js";
 import { createPlayer } from "./player.js";
 import { createScore } from "./score.js";
-import { activeAt, fill, shiftFrom } from "./sync.js";
+import { activeAt, cue, fill, shiftFrom } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
 const STATES = {
@@ -196,12 +196,14 @@ function leave() {
 
 function tick() {
   const now = player.position();
-  const { line } = activeAt(timing, now);
-  if (line !== drawn) {
-    scoreLine(drawn);
-    drawn = line;
-    draw(line);
+  const { line, next, count } = cue(timing, now);
+  const key = `${line}:${next}`;
+  if (key !== drawn) {
+    if (drawn !== null) scoreLine(Number(drawn.split(":")[0]));
+    drawn = key;
+    draw(line, next);
   }
+  $("#count").textContent = count ?? "";
   for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
   train(now);
   $("#seek").value = now;
@@ -210,12 +212,17 @@ function tick() {
   frame = requestAnimationFrame(tick);
 }
 
-function draw(index) {
+function draw(index, nextIndex) {
   const line = timing.lines[index];
   const items = !line ? [] : line.words.length ? line.words : [line];
   filling = items.map((item) => [el("span", {}, item.text), item]);
   $("#current").replaceChildren(...(line ? filling.map(([span]) => span) : ["♪"]));
-  $("#next").textContent = timing.lines[index + 1]?.text ?? "";
+  $("#next").textContent = timing.lines[nextIndex]?.text ?? "";
+  for (const node of [$("#current"), $("#next")]) {
+    node.classList.remove("enter");
+    void node.offsetWidth; // reinicia a animação
+    node.classList.add("enter");
+  }
   [...$("#marks").children].forEach((li, i) => li.classList.toggle("on", i === index));
 }
 
