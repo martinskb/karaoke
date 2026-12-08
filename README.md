@@ -20,3 +20,19 @@ Prova da pontuação com a voz original (deve dar 85 ou mais, zero no silêncio)
 ```bash
 node tests/selfcheck.mjs data/songs/<id>
 ```
+
+Ajustes: no palco, o botão "Ajustes" liga e desliga cada ajuda ("Só cantar" ou "Treino").
+
+Fila pelo celular (mesmo Wi-Fi):
+
+```bash
+uv run python -m karaoke --rede
+```
+
+A tela do PC mostra um QR code. Com o firewall ligado, libere a porta para a rede de casa:
+
+```bash
+sudo ufw allow from 192.168.3.0/24 to any port 8000 proto tcp
+```
+
+Use só em rede de confiança: o tráfego é HTTP, sem criptografia.

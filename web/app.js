@@ -4,6 +4,7 @@ import { advice } from "./notes.js";
 import { paletteFrom } from "./palette.js";
 import { createPlayer } from "./player.js";
 import { createScore, distance } from "./score.js";
+import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
 import { activeAt, cue, fill, shiftFrom } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -69,6 +70,7 @@ function resultRow(video, language) {
     $("#preview").replaceChildren(el("iframe", {
       title: "Prévia",
       allow: "autoplay",
+      referrerPolicy: "strict-origin-when-cross-origin", // o player do YouTube exige
       src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&start=${middle}&end=${middle + 5}`,
     }));
   };
@@ -78,7 +80,7 @@ function resultRow(video, language) {
     $("#preview").replaceChildren();
     await refresh();
   };
-  return el("li", {}, el("span", {}, `${video.title} · ${video.channel} · ${minutes(video.duration)}`),
+  return el("li", {}, el("span", {}, video.title, el("small", {}, `${video.channel}, ${minutes(video.duration)}`)),
     button("Prévia", preview), button("Adicionar", add));
 }
 
@@ -92,11 +94,17 @@ async function refresh() {
   if (!songs.length) $("#songs").replaceChildren(el("li", {}, "Nenhuma ainda. Busque a primeira acima."));
 }
 
+const cover = (art) => (art ? el("img", { src: art, alt: "" }) : el("i", { className: "cover" }));
+
 function songRow(song) {
   const status = song.error ? `Erro: ${song.error}` : STATES[song.state];
-  const row = el("li", {}, el("span", {}, `${song.title} · ${status}`));
+  const row = el("li", {}, cover(song.art), el("span", {}, song.title, el("small", {}, status)));
   const idle = ["pronta", "sem_letra", "erro"].includes(song.state);
   if (song.state === "pronta") row.append(button("Cantar", () => sing(song)));
+  row.append(button("Pôr na fila", async () => {
+    await api("queue", "POST", { song_id: song.id, name: singer(), language: song.language });
+    await refreshQueue();
+  }));
   if (song.state === "erro") row.append(button("Tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
   if (idle) {
     row.append(button("Trocar letra", () => openLyrics(song)), button("Apagar", async () => {
@@ -107,6 +115,58 @@ function songRow(song) {
   }
   return row;
 }
+
+// ---------- fila ----------
+
+let queue = [];
+let shownQueue = "";
+const singer = () => $("#singer").value.trim() || "Anfitrião";
+$("#singer").value = localStorage.getItem("singer") ?? "";
+$("#singer").onchange = () => localStorage.setItem("singer", singer());
+
+async function refreshQueue() {
+  queue = await api("queue");
+  showUpNext();
+  const next = JSON.stringify(queue);
+  if (next === shownQueue) return;
+  shownQueue = next;
+  $("#queue").replaceChildren(...queue.map((entry) => {
+    const ready = entry.state === "pronta";
+    const row = el("li", {}, el("span", {}, entry.name, el("small", {}, ready ? entry.title : `${entry.title}, ${STATES[entry.state].toLowerCase()}`)));
+    if (ready) row.append(button("Começar", () => start(entry)));
+    row.append(button("Tirar", () => api(`queue/${entry.item}`, "DELETE").then(refreshQueue)));
+    return row;
+  }));
+  if (!queue.length) $("#queue").replaceChildren(el("li", { className: "empty" }, "Ninguém na fila."));
+}
+
+async function start(entry) {
+  const song = (await api("songs")).find((s) => s.id === entry.song_id);
+  if (player) leave();
+  await sing(song, entry.item);
+}
+
+const upcoming = () => queue.find((entry) => entry.item !== turn);
+
+function showUpNext() {
+  const entry = player && upcoming();
+  $("#upnext").textContent = entry ? `A seguir: ${entry.name}, ${entry.title}` : "";
+  $("#startNext").hidden = !(entry && player.ended && entry.state === "pronta");
+}
+$("#startNext").onclick = () => start(upcoming());
+
+// a música da vez terminou: sai da fila
+async function finishTurn() {
+  if (turn) await api(`queue/${turn}`, "DELETE").catch(() => {});
+  turn = null;
+  await refreshQueue();
+}
+
+api("room").then((room) => {
+  if (!room) return;
+  $("#qr").src = room.qr;
+  $("#invite").hidden = false;
+});
 
 // ---------- letra ----------
 
@@ -152,9 +212,12 @@ let player, timing, songId, frame, drawn;
 let filling = []; // [span, palavra ou linha] da linha atual
 
 let loading = false;
+let turn = null; // item da fila que está tocando
+let finished = false;
+let aids = load(localStorage);
 let melody, score, mic, trail, loop, lineScore, ended, lane, colors;
 
-async function sing(song) {
+async function sing(song, item = null) {
   if (loading || player) return; // dois cliques abririam dois tocadores
   loading = true;
   say("Carregando áudio…");
@@ -166,6 +229,7 @@ async function sing(song) {
     loading = false;
   }
   [timing, player, songId, drawn] = [loaded, created, song.id, null];
+  [turn, finished] = [item, false];
   say("");
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
   score = melody && createScore(melody);
@@ -185,6 +249,9 @@ async function sing(song) {
   drawMarks();
   $("#library").hidden = true;
   $("#stage").hidden = false;
+  applyAids();
+  showUpNext();
+  wake();
   $("#play").focus();
   tick();
 }
@@ -194,7 +261,8 @@ function leave() {
   closeMic();
   player.close();
   player = null;
-  if (document.fullscreenElement) document.exitFullscreen();
+  turn = null;
+  clearTimeout(idleTimer);
   $("#stage").hidden = true;
   $("#library").hidden = false;
 }
@@ -211,6 +279,11 @@ function tick() {
   $("#count").textContent = count ?? "";
   for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
   train(now);
+  if (player.ended && !finished) {
+    finished = true;
+    wake();
+    finishTurn();
+  }
   $("#seek").value = now;
   $("#time").textContent = `${minutes(now)} / ${minutes(player.duration)}`;
   $("#play").textContent = player.playing ? "Pausar" : "Tocar";
@@ -294,6 +367,7 @@ function setColors(found) {
   colors = found ?? DEFAULT_COLORS;
   $("#stage").style.setProperty("--accent", colors.accent);
   $("#stage").style.setProperty("--accent2", colors.accent2);
+  $("#stage").style.setProperty("--hue", colors.accent.match(/\d+/)[0]);
 }
 
 function train(now) {
@@ -319,7 +393,7 @@ function train(now) {
   }
   showMeter(offsets);
   const sung = live ? (trail.at(-1)?.note ?? null) : null;
-  lane(now, { score, sung, mic: Boolean(mic), ...colors });
+  if (aids.guia) lane(now, { score, sung, mic: Boolean(mic), ...colors });
 }
 
 function showMeter(offsets) {
@@ -402,7 +476,10 @@ $("#loop").onclick = () => {
   setLoop({ a: Math.min(loop.a, start), b: Math.max(loop.end, end) });
 };
 
-$("#back").onclick = leave;
+$("#back").onclick = () => {
+  leave();
+  if (document.fullscreenElement) document.exitFullscreen();
+};
 $("#play").onclick = toggle;
 $("#seek").oninput = (event) => {
   setLoop(null);
@@ -418,10 +495,49 @@ for (const slider of document.querySelectorAll("[data-track]")) {
 }
 addEventListener("keydown", (event) => {
   // em botão, o espaço já clica
-  if (!player || event.code !== "Space" || event.target.closest("button, select, input[type=number]")) return;
+  if (!player || event.code !== "Space" || event.target.closest("button, select, input") || $("#aids").open) return;
   event.preventDefault();
   toggle();
 });
 
+// ---------- ajustes ----------
+
+function applyAids() {
+  for (const node of document.querySelectorAll("[data-aid]")) node.classList.toggle("off", !aids[node.dataset.aid]);
+  for (const box of document.querySelectorAll("[data-key]")) box.checked = aids[box.dataset.key];
+  for (const b of document.querySelectorAll("[data-preset]")) b.setAttribute("aria-pressed", presetOf(aids) === b.dataset.preset);
+  if (!aids.sincronia) setMarking(false);
+  if (!aids.trecho) setLoop(null);
+}
+
+function setAids(next) {
+  aids = { ...next };
+  saveAids(localStorage, aids);
+  applyAids();
+}
+
+$("#openAids").onclick = () => $("#aids").showModal();
+for (const box of document.querySelectorAll("[data-key]")) {
+  box.onchange = () => setAids({ ...aids, [box.dataset.key]: box.checked });
+}
+for (const b of document.querySelectorAll("[data-preset]")) b.onclick = () => setAids(PRESETS[b.dataset.preset]);
+
+// os controles somem enquanto a música toca e voltam ao mexer
+let idleTimer;
+function wake() {
+  $("#stage").classList.remove("idle");
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(function hide() {
+    const inUse = !player?.playing || $("#aids").open || !$("#marks").hidden || $("#stage").querySelector(".chrome :focus-visible, .chrome:hover");
+    if (inUse) idleTimer = setTimeout(hide, 1000);
+    else $("#stage").classList.add("idle");
+  }, 3000);
+}
+for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(type, () => player && wake());
+
 refresh();
-setInterval(() => !$("#library").hidden && refresh(), 2000);
+refreshQueue();
+setInterval(() => {
+  if (!$("#library").hidden) refresh();
+  refreshQueue();
+}, 2000);
