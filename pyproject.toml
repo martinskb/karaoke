@@ -8,6 +8,7 @@ dependencies = [
     "fastapi",
     "httpx",
     "stable-ts",
+    "torchcrepe>=0.0.24",
     "uvicorn",
     "yt-dlp",
 ]
