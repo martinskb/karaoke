@@ -10,7 +10,8 @@ curl -s -o /dev/null "$url" && exec xdg-open "$url" # já está ligado
 
 # data-computador/ponte aparece depois que as músicas vão para o Umbrel
 if [ -s data-computador/ponte ]; then
-    uv run python -m karaoke --computador "$(cat data-computador/ponte)" --porta "$port"
+    # KARAOKE_SO_TELA=1 quando é o servidor que prepara as músicas
+    uv run python -m karaoke --computador "$(cat data-computador/ponte)" --porta "$port" ${KARAOKE_SO_TELA:+--sem-preparo}
 else
     uv run python -m karaoke --rede --porta "$port"
 fi

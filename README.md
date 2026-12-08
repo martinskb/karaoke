@@ -8,7 +8,8 @@ pedem músicas por QR code, e a TV toca com um app para Fire Stick. Interface em
 - Pontuação em tempo real e ajudas de treino (guia de afinação, repetir trecho)
 - Fila pelo celular, sem instalar nada
 - Tela de TV controlada pelo controle remoto, com voz guia que liga e desliga
-- Dois jeitos de rodar: **só o computador**, ou com um **servidor sempre ligado**
+- Três jeitos de rodar: **só o computador**, **servidor guarda e o computador processa**, ou
+  **o servidor faz tudo**
 
 ## O que precisa
 
@@ -17,7 +18,13 @@ pedem músicas por QR code, e a TV toca com um app para Fire Stick. Interface em
 | Computador | Linux, placa NVIDIA (testado com 6 GB), 8 GB de RAM ou mais |
 | Programas | [uv](https://docs.astral.sh/uv/) e `ffmpeg` |
 | TV (opcional) | Fire TV Stick com Fire OS (o modelo com Vega OS não serve) |
-| Servidor (opcional) | qualquer máquina com Docker (por exemplo, Umbrel com Portainer) |
+| Servidor (opcional) | para só guardar: qualquer máquina com Docker (por exemplo, Umbrel com Portainer). Para processar: precisa de placa NVIDIA |
+
+| Jeito | Quem guarda | Quem separa as vozes |
+|---|---|---|
+| Só o computador | computador | computador |
+| Servidor + computador | servidor (pode ser fraco) | computador |
+| Servidor faz tudo | servidor com placa NVIDIA | servidor |
 
 A primeira música baixa os modelos (alguns GB) e demora. Na bateria o preparo fica bem mais lento.
 Com 8 GB de RAM a folga é pequena: feche programas pesados enquanto uma música é preparada, e tenha
@@ -69,7 +76,7 @@ guia, **Voltar** sai.
 
 Para ver a tela de TV no navegador do próprio computador: `http://localhost:8000/tv.html?tela=sala`.
 
-## Com servidor (opcional)
+## Servidor guarda, computador processa
 
 O servidor (a "ponte") guarda as músicas e a fila e atende celulares e TVs. O computador só precisa
 ligar para preparar música nova ou para cantar com nota. A ponte não usa placa de vídeo e cabe em
@@ -98,6 +105,29 @@ no volume. Se copiar o arquivo por um editor, reabra-o antes, para não copiar a
 
 **Voltar a usar só o computador:** apague `data-computador/ponte` e reinstale os sticks. Músicas
 preparadas depois da mudança ficam no servidor.
+
+## Servidor faz tudo
+
+Para um servidor com placa NVIDIA, que prepara as músicas sem nenhum computador ligado. Ele roda
+os dois papéis, direto do código (a pilha do Docker acima é leve e não processa). Em dois
+terminais do servidor, com a mesma chave (invente uma longa) e o IP dele:
+
+```bash
+KARAOKE_CHAVE=sua-chave-longa uv run python -m karaoke --ponte --porta 8420 --endereco 192.168.1.10
+```
+
+```bash
+KARAOKE_CHAVE=sua-chave-longa uv run python -m karaoke --computador http://127.0.0.1:8420
+```
+
+No computador de onde você escolhe músicas e canta com nota (não precisa de placa de vídeo),
+guarde a mesma chave em `data-computador/chave`, o endereço em `data-computador/ponte`, e rode:
+
+```bash
+uv run python -m karaoke --computador http://192.168.1.10:8420 --sem-preparo
+```
+
+Este jeito ainda não foi testado num servidor com placa de vídeo de verdade.
 
 ## Como a letra é encontrada
 
@@ -129,4 +159,5 @@ node tests/selfcheck.mjs data/songs/<id>
 ## Aviso
 
 Para uso pessoal. Baixar vídeos pode contrariar os termos do YouTube, e músicas e letras têm donos;
-o projeto não distribui nenhuma. A fonte da interface é a Bricolage Grotesque (SIL Open Font License).
+o projeto não distribui nenhuma. Código sob a licença [MIT](LICENSE). A fonte da interface é a
+Bricolage Grotesque, sob a [SIL Open Font License](web/fonts/OFL.txt).

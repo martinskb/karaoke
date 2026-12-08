@@ -41,6 +41,7 @@ mode.add_argument("--ponte", action="store_true", help="só guarda e entrega; o 
 mode.add_argument("--computador", metavar="URL", help="prepara as músicas da ponte e abre a tela aqui")
 mode.add_argument("--migrar", metavar="URL", help="copia para a ponte as músicas já prontas daqui")
 mode.add_argument("--tv", metavar="TELA", help="mostra o link que a TV abre (ex.: sala)")
+parser.add_argument("--sem-preparo", action="store_true", help="com --computador: só a tela, quando outra máquina prepara")
 parser.add_argument("--dados", type=Path, help="pasta dos dados")
 parser.add_argument("--endereco", help="IP pelo qual os celulares chegam à ponte")
 parser.add_argument("--porta", type=int, default=8000)
@@ -81,8 +82,9 @@ elif args.computador:
     data = args.dados or ROOT / "data-computador"
     key = read_key(data, create=False)
     library = Library(data / "songs")
-    client = httpx.Client(base_url=args.computador, headers={"Authorization": f"Bearer {key}"}, timeout=120)
-    threading.Thread(target=worker.run, args=(client, library, Jobs(library)), daemon=True).start()
+    if not args.sem_preparo:
+        client = httpx.Client(base_url=args.computador, headers={"Authorization": f"Bearer {key}"}, timeout=120)
+        threading.Thread(target=worker.run, args=(client, library, Jobs(library)), daemon=True).start()
     uvicorn.run(create_proxy(args.computador, key), host="127.0.0.1", port=args.porta)
 else:
     data = args.dados or ROOT / "data"
