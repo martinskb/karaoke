@@ -33,3 +33,6 @@ li .thumb { width: 6rem; height: 3.4rem; border-radius: .4rem; object-fit: cover
 .lang label { padding-block: .6rem; }
 #results li { flex-wrap: wrap; }
 #results li span { flex-basis: 10rem; }
+#results .skeleton { height: 4rem; border-radius: .5rem; background: #ffffff17; animation: breathe 1.2s ease-in-out infinite alternate; margin-top: .5rem; }
+@keyframes breathe { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #results .skeleton { animation: none; } }

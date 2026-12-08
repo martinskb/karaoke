@@ -56,7 +56,7 @@ $("#rename").onclick = () => {
 $("#search").onsubmit = async (event) => {
   event.preventDefault();
   const { q, language } = Object.fromEntries(new FormData(event.target));
-  $("#results").replaceChildren(el("li", {}, "Buscando…"));
+  $("#results").replaceChildren(...[1, 2, 3].map(() => el("li", { className: "skeleton", ariaHidden: "true" })));
   let found = [];
   try {
     found = await api(`search?q=${encodeURIComponent(q)}`);

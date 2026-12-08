@@ -25,7 +25,22 @@ function el(tag, props, ...children) {
   node.append(...children);
   return node;
 }
-const button = (label, onclick) => el("button", { type: "button", onclick }, label);
+// enquanto a ação roda o botão fica travado (sem clique duplo)
+function button(label, action) {
+  const node = el("button", { type: "button" }, label);
+  node.onclick = async () => {
+    node.disabled = true;
+    try {
+      await action();
+    } finally {
+      node.disabled = false;
+    }
+  };
+  return node;
+}
+// linhas cinzas do mesmo tamanho do conteúdo que vem
+const skeleton = (n) => Array.from({ length: n }, () =>
+  el("li", { className: "skeleton", ariaHidden: "true" }, el("i", { className: "cover" }), el("span", {}, el("b"), el("small"))));
 const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 let messageTimer;
@@ -54,7 +69,7 @@ async function api(path, method = "GET", body) {
 $("#search").onsubmit = async (event) => {
   event.preventDefault();
   const { q, language } = Object.fromEntries(new FormData(event.target));
-  $("#results").replaceChildren(el("li", {}, "Buscando…"));
+  $("#results").replaceChildren(...skeleton(4));
   $("#preview").replaceChildren();
   let found = [];
   try {
@@ -92,7 +107,12 @@ async function refresh() {
   const next = JSON.stringify(songs);
   if (next === shown) return; // não rouba o foco do teclado à toa
   shown = next;
-  $("#songs").replaceChildren(...songs.reverse().map(songRow));
+  localStorage.setItem("songs", next);
+  showSongs(songs);
+}
+
+function showSongs(songs) {
+  $("#songs").replaceChildren(...songs.toReversed().map(songRow));
   if (!songs.length) $("#songs").replaceChildren(el("li", {}, "Nenhuma ainda. Busque a primeira acima."));
 }
 
@@ -100,16 +120,17 @@ const cover = (art) => (art ? el("img", { src: art, alt: "" }) : el("i", { class
 
 function songRow(song) {
   const status = song.error ? `Erro: ${song.error}` : STATES[song.state];
-  const row = el("li", {}, cover(song.art), el("span", {}, song.title, el("small", {}, status)));
+  const actions = el("div", { className: "actions" });
+  const row = el("li", {}, cover(song.art), el("span", {}, song.title, el("small", {}, status)), actions);
   const idle = ["pronta", "sem_letra", "erro"].includes(song.state);
-  if (song.state === "pronta") row.append(button("Cantar", () => sing(song)));
-  row.append(button("Pôr na fila", async () => {
+  if (song.state === "pronta") actions.append(button("Cantar", () => sing(song)));
+  actions.append(button("Pôr na fila", async () => {
     await api("queue", "POST", { song_id: song.id, name: singer(), language: song.language });
     await refreshQueue();
   }));
-  if (song.state === "erro") row.append(button("Tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
+  if (song.state === "erro") actions.append(button("Tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
   if (idle) {
-    row.append(button("Trocar letra", () => openLyrics(song)), button("Renomear", async () => {
+    actions.append(button("Trocar letra", () => openLyrics(song)), button("Renomear", async () => {
       const title = prompt("Nome da música", song.title)?.trim();
       if (!title) return;
       await api(`songs/${song.id}/title`, "PUT", { title });
@@ -558,6 +579,10 @@ function wake() {
 }
 for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(type, () => player && wake());
 
+// mostra na hora o que já era conhecido e atualiza por trás
+const cached = JSON.parse(localStorage.getItem("songs") ?? "null");
+if (cached) showSongs(cached);
+else $("#songs").replaceChildren(...skeleton(3));
 refresh();
 refreshQueue();
 setInterval(() => {

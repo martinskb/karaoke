@@ -27,7 +27,8 @@ li img, li .cover { width: 3.25rem; height: 3.25rem; border-radius: .4rem; objec
 
 #library { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 3.5rem; max-width: 72rem; margin: auto; padding: 3rem 2rem; }
 #songsSide > h2 { margin-top: 2.5rem; }
-#search { display: grid; grid-template-columns: 1fr auto auto; gap: 1rem; align-items: end; margin-top: 1.75rem; }
+#search { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; margin-top: 1.75rem; }
+#search > input { flex: 1 0 100%; }
 #search input { font-size: 1.35rem; }
 #preview iframe { width: min(22rem, 100%); aspect-ratio: 16/9; border: 0; border-radius: .5rem; margin-top: .75rem; }
 .who { display: grid; margin-top: .75rem; font-size: .9rem; opacity: .85; }
@@ -86,19 +87,22 @@ footer { display: flex; flex-direction: column; gap: .5rem; padding: .75rem 4vw 
 #marks button { width: 100%; border: 0; border-radius: .4rem; text-align: left; }
 #marks .on button { color: var(--accent); }
 
-@media (max-width: 52rem) {
-  #library { grid-template-columns: 1fr; padding: 1.5rem 1rem; }
-  #search { grid-template-columns: 1fr auto; }
-  #search input { grid-column: 1 / -1; }
+@media (max-width: 64rem) {
+  #library { grid-template-columns: minmax(0, 1fr); padding: 1.5rem 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #current.enter, #next.enter { animation: none; }
+  #current.enter, #next.enter, .skeleton * { animation: none; }
   .chrome, #needle { transition: none; }
 }
 #songs li { gap: .4rem .5rem; }
 #songs li > span { flex-basis: 10rem; }
 #songs button { padding: .25rem .75rem; font-size: .9rem; }
 #songs button ~ button ~ button { border-color: transparent; opacity: .7; }
+.actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.skeleton i, .skeleton b, .skeleton small { display: block; border-radius: .4rem; background: #ffffff17; animation: breathe 1.2s ease-in-out infinite alternate; }
+.skeleton b { height: 1rem; width: 70%; margin-bottom: .45rem; }
+.skeleton small { height: .75rem; width: 35%; }
+@keyframes breathe { to { opacity: .35; } }
 
 .lang { display: flex; justify-self: start; margin: 0; padding: .2rem; border: 1px solid #fff3; border-radius: 2rem; min-width: 0; }
 .lang legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -110,3 +114,19 @@ li .thumb { width: 6rem; height: 3.4rem; border-radius: .4rem; object-fit: cover
 #songTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header .chrome { flex-wrap: nowrap; }
 header button { white-space: nowrap; }
+
+/* janela baixa (metade da tela, notebook deitado): os controles encolhem para a letra caber */
+@media (max-height: 36rem) {
+  header { padding-block: .5rem; }
+  #lane { height: 13vh; }
+  #current { font-size: clamp(1.4rem, min(5vw, 8vh), 4rem); }
+  #words .next, #words #next { font-size: clamp(.95rem, 4vh, 1.6rem); }
+  #count { font-size: clamp(1.5rem, 8vh, 3rem); }
+  #words { padding-bottom: .25rem; }
+  #status { min-height: 0; padding-bottom: .25rem; }
+  footer { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: .35rem 1.25rem; padding-block: .4rem; }
+  footer .row:first-child { flex-basis: 100%; }
+  footer button { padding: .15rem .7rem; }
+  footer { font-size: .85rem; }
+  #stage.idle footer { display: none; }
+}
