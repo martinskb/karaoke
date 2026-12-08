@@ -29,6 +29,7 @@ class Dispatch:
     def __init__(self, library, lease: float = 90, clock=time.monotonic):
         self.library, self.lease, self.clock = library, lease, clock
         self._jobs = {}  # id -> {"until": fim da reserva, "token": quem pegou, "tries": quantas vezes}
+        self.seen = None  # último sinal do computador
         self._lock = threading.RLock()
 
     def staging(self, id: str):
@@ -57,8 +58,22 @@ class Dispatch:
             if meta["state"] not in DONE:
                 self.add(meta["id"])
 
+    def online(self) -> bool:
+        # ocioso ele pede trabalho a cada 10 s; ocupado, avisa a cada 5 s
+        return self.seen is not None and self.clock() - self.seen < 30
+
+    def reserve(self, id: str) -> str | None:
+        """Reserva uma música específica (importação)."""
+        with self._lock:
+            if self.busy(id):
+                return None
+            self.add(id)
+            self._jobs[id].update(until=self.clock() + self.lease, token=secrets.token_hex(16), tries=1)
+            return self._jobs[id]["token"]
+
     def claim(self) -> tuple[str, str] | None:
         with self._lock:
+            self.seen = self.clock()
             for id, job in list(self._jobs.items()):
                 meta = self.library.get(id)
                 if not meta:
@@ -82,6 +97,7 @@ class Dispatch:
         with self._lock:
             if not self.holds(id, token):
                 return False
+            self.seen = self.clock()
             self._jobs[id]["until"] = self.clock() + self.lease
             if self.library.get(id)["state"] != "pronta":
                 self.library.update(id, state=state)
@@ -108,6 +124,14 @@ Name = Literal[FILES]
 
 class Beat(BaseModel):
     state: State
+
+
+class Import(BaseModel):
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{11}$")
+    title: str = Field(max_length=300)
+    channel: str = Field(max_length=300)
+    duration: float = Field(gt=0, le=900)
+    language: Literal["pt", "en", "ja"]
 
 
 class Result(BaseModel):
@@ -137,6 +161,16 @@ def add_worker_routes(app: FastAPI, library, dispatch: Dispatch):
         folder = library.dir(id)
         return {"token": token, "meta": library.get(id),
                 "files": {n: sha256(folder / n) for n in FILES if (folder / n).exists()}}
+
+    @app.post("/api/computador/importar")
+    def bring(song: Import):
+        found = library.get(song.id)
+        if found and found["state"] in ("pronta", "sem_letra"):
+            raise HTTPException(409, "essa já está aqui")
+        library.create(song.model_dump() | {"state": "fila", "error": None, "lyrics": None, "art": None})
+        if not (token := dispatch.reserve(song.id)):
+            raise HTTPException(409, "essa está sendo preparada")
+        return {"token": token}
 
     @app.post("/api/computador/{id}/vivo")
     def beat(id: str, new: Beat, x_reserva: str = Header("")):

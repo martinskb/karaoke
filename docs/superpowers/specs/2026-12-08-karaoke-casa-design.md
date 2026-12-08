@@ -72,6 +72,7 @@ AAC ~5 MB), e a TV toca um só, sem separar faixas.
 - **4B. Umbrel:** contêiner, migrar as músicas, atalho no KDE. Pronto quando o celular pede,
   o notebook prepara e a música toca vinda do Umbrel.
 - **4C. Tela de TV:** `/tv`, fila por tela, QR, áudios compactos. Testada em navegador comum.
+  A TV avisa quando o computador está desligado (`/api/status`): pronta toca, nova espera.
 - **4D. App do Fire Stick:** gerar, instalar pelos IPs e testar nos dois.
 
 ## Precisa de você

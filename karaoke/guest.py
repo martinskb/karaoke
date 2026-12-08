@@ -18,7 +18,7 @@ from karaoke.queue import Full
 GUEST_ROUTES = [
     ("GET", r"/(celular\.(html|js|css)|palette\.js|title\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
-    ("GET", r"/api/(search|queue)"),
+    ("GET", r"/api/(search|queue|status)"),
     ("POST", r"/api/queue"),
     ("DELETE", r"/api/queue/[\w-]+"),
 ]
@@ -102,6 +102,14 @@ def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None):
 
 def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite):
     new_songs = defaultdict(deque)
+
+    @app.get("/api/status")
+    def status(request: Request):
+        # sem ponte, quem responde é o próprio computador
+        on = jobs.online() if hasattr(jobs, "online") else True
+        if request.state.owner:
+            return {"computer": on}
+        return {"computer": on, "you": request.client.host}
 
     @app.get("/entrar")
     def enter(c: str = ""):

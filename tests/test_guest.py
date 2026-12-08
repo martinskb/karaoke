@@ -66,6 +66,12 @@ def test_the_phone_page_gets_every_file_it_needs(env, path):
     assert client().get(path).status_code == 200
 
 
+def test_guest_sees_if_the_computer_is_on_but_no_address(env):
+    client, host, _, _ = env
+    assert client().get("/api/status").json() == {"computer": True}
+    assert host.get("/api/status").json() == {"computer": True, "you": "127.0.0.1"}
+
+
 def test_forwarded_header_does_not_make_a_host(env):
     client, _, _, _ = env
     assert client().get("/api/songs", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403

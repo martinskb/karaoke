@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from karaoke import jobs as jobs_mod
-from karaoke import worker
+from karaoke import migrate, worker
 from karaoke.app import create_app
 from karaoke.bridge import Dispatch
 from karaoke.jobs import Jobs
@@ -104,3 +104,19 @@ def test_truncated_local_copy_is_replaced_not_sent_back(env):
     worker.work_once(client, local, jobs)
     assert (remote.dir(ID) / "lead.flac").read_text() == "lead"
     assert (local.dir(ID) / "lead.flac").read_text() == "lead"
+
+
+def test_songs_made_before_the_bridge_are_copied_over_once(env):
+    client, remote, local, _, _, _ = env
+    old = "zzzzzzzzzzz"
+    local.create(META | {"id": old, "state": "pronta", "art": "capa", "lyrics": LYRICS})
+    for name in ("instrumental.flac", "lead.flac", "backing.flac", "melody.json"):
+        (local.dir(old) / name).write_text(name)
+    local.write_timing(old, {"lines": [], "offset": 1.5})
+    local.create(META | {"id": "yyyyyyyyyyy", "state": "separando"})  # incompleta: fica
+    assert migrate.send(client, local) == (1, 0)
+    assert remote.get(old)["state"] == "pronta" and remote.get(old)["art"] == "capa"
+    assert remote.read_timing(old)["offset"] == 1.5
+    assert (remote.dir(old) / "lead.flac").read_text() == "lead.flac"
+    assert remote.get("yyyyyyyyyyy") is None
+    assert migrate.send(client, local) == (0, 1)

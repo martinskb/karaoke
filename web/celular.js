@@ -7,6 +7,8 @@ const STATES = {
   alinhando: "sincronizando a letra", sem_letra: "sem letra: avise no computador", erro: "deu erro ao preparar", pronta: "pronta",
 };
 
+const DONE = ["pronta", "sem_letra", "erro"];
+
 // Texto de fora (títulos, nomes) só entra por textContent/append.
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -98,15 +100,16 @@ async function paint(art) {
 let shown = "";
 async function refresh() {
   if ($("#room").hidden) return;
-  const queue = await api("queue");
-  const next = JSON.stringify(queue);
+  const [queue, { computer }] = await Promise.all([api("queue"), api("status")]);
+  $("#off").hidden = computer;
+  const next = JSON.stringify([queue, computer]);
   if (next === shown) return;
   shown = next;
   paint(queue[0]?.art);
   $("#queue").replaceChildren(...queue.map((entry, index) => {
     const who = entry.mine ? "você" : entry.name;
     const row = el("li", {}, el("i", {}, String(index + 1)),
-      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who}, ${STATES[entry.state] ?? entry.state}`)));
+      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who}, ${!computer && !DONE.includes(entry.state) ? "espera o computador ligar" : STATES[entry.state] ?? entry.state}`)));
     if (entry.mine) {
       const out = el("button", { type: "button", className: "quiet" }, "tirar");
       out.onclick = () => api(`queue/${entry.item}`, "DELETE").then(refresh);

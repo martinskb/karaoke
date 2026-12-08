@@ -138,3 +138,35 @@ def test_a_job_that_keeps_failing_stops(env):
         clock.now += 601
     assert dispatch.claim() is None and dispatch.pending() == 0
     assert lib.get(ID)["state"] == "erro"
+
+
+def test_status_tells_whether_the_computer_is_there(env):
+    client, _, _, clock = env
+    assert client.get("/api/status").json()["computer"] is False
+    client.post("/api/computador/pegar")
+    assert client.get("/api/status").json() == {"computer": True, "you": "127.0.0.1"}
+    clock.now = 31
+    assert client.get("/api/status").json()["computer"] is False
+
+
+NEW = "zzzzzzzzzzz"
+IMPORT = {"id": NEW, "title": "Antiga", "channel": "C", "duration": 90, "language": "en"}
+
+
+def test_a_ready_song_can_be_brought_in_once(env):
+    client, lib, _, clock = env
+    client.headers["X-Reserva"] = client.post("/api/computador/importar", json=IMPORT).json()["token"]
+    client.put(f"/api/computador/{NEW}/arquivo/timing.json", content=b'{"lines": []}')
+    assert lib.get(NEW)["state"] == "fila"
+    client.post(f"/api/computador/{NEW}/pronto", json=DONE)
+    assert (lib.get(NEW)["state"], lib.get(NEW)["title"], lib.get(NEW)["art"]) == ("pronta", "Antiga", "a")
+    assert client.post("/api/computador/importar", json=IMPORT).status_code == 409
+
+
+def test_an_interrupted_import_can_be_retried(env):
+    client, _, _, clock = env
+    client.post("/api/computador/importar", json=IMPORT)
+    assert client.post("/api/computador/importar", json=IMPORT).status_code == 409  # ainda reservada
+    clock.now = 601
+    assert client.post("/api/computador/importar", json=IMPORT).status_code == 200
+    assert client.post("/api/computador/importar", json=IMPORT | {"id": "../etc"}).status_code == 422

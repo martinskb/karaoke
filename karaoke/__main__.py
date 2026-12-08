@@ -39,12 +39,22 @@ mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--rede", action="store_true", help="deixa celulares do mesmo Wi-Fi entrarem na fila")
 mode.add_argument("--ponte", action="store_true", help="só guarda e entrega; o computador prepara")
 mode.add_argument("--computador", metavar="URL", help="prepara as músicas da ponte e abre a tela aqui")
+mode.add_argument("--migrar", metavar="URL", help="copia para a ponte as músicas já prontas daqui")
 parser.add_argument("--dados", type=Path, help="pasta dos dados")
 parser.add_argument("--endereco", help="IP pelo qual os celulares chegam à ponte")
 parser.add_argument("--porta", type=int, default=8000)
 args = parser.parse_args()
 
-if args.computador:
+if args.migrar:
+    from karaoke import migrate
+
+    key = read_key(ROOT / "data-computador", create=False)
+    with httpx.Client(base_url=args.migrar, headers={"Authorization": f"Bearer {key}"}, timeout=120) as client:
+        copied, kept = migrate.send(client, Library((args.dados or ROOT / "data") / "songs"))
+    print(f"{copied} copiadas, {kept} já estavam na ponte.")
+    # daqui em diante o atalho liga este computador a essa ponte
+    (ROOT / "data-computador" / "ponte").write_text(args.migrar)
+elif args.computador:
     from karaoke import worker
     from karaoke.jobs import Jobs
     from karaoke.proxy import create_proxy
