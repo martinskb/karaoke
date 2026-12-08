@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from karaoke import compact, guest
 from karaoke.app import create_app
 from karaoke.bridge import Dispatch
+from karaoke.jobs import Jobs
 from karaoke.library import Library
 from karaoke.queue import Queue
 
@@ -135,3 +136,27 @@ def test_tv_cannot_remove_from_another_screen(env):
     item = ask(host, query="?tela=quarto").json()["item"]
     assert tv.delete(f"/api/queue/{item}?tela=sala").status_code == 404
     assert len(host.get("/api/queue?tela=quarto").json()) == 1
+
+
+def test_tv_works_with_only_the_computer(tmp_path):
+    lib = Library(tmp_path / "songs")
+    lib.create(META)
+    app = create_app(lib, Dispatch(lib), Queue(tmp_path / "q.json"), lan=LAN, tv_secret="segredo-do-pc")
+    stick = TestClient(app, base_url="http://192.168.3.69:8420", client=("192.168.3.50", 5000))
+    link = f"/entrar-tv?k={guest.tv_key('segredo-do-pc')}&tela=sala"
+    assert stick.get(link, follow_redirects=False).status_code == 303
+    assert stick.get("/api/songs").status_code == 200
+    assert stick.delete(f"/api/songs/{ID}").status_code == 403
+    # o próprio computador continua mandando sem chave nenhuma
+    host = TestClient(app, base_url="http://127.0.0.1:8420", client=("127.0.0.1", 5000))
+    assert host.get("/api/room").status_code == 200
+
+
+def test_old_ready_song_gets_tv_audio_with_only_the_computer(tmp_path, monkeypatch):
+    lib = Library(tmp_path / "songs")
+    lib.create(META)
+    (lib.dir(ID) / "melody.json").write_text("{}")
+    jobs = Jobs(lib)
+    monkeypatch.setattr(jobs, "_loop", lambda: None)
+    jobs.start()
+    assert jobs.busy(ID)

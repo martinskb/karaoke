@@ -49,11 +49,16 @@ args = parser.parse_args()
 if args.tv:
     from karaoke.guest import SCREEN, tv_key
 
+    if not SCREEN.fullmatch(args.tv):
+        raise SystemExit("use um nome curto para a tela: letras minúsculas e números")
+    # a mesma escolha do atalho: com ponte ligada, a TV fala com ela; sem, com este computador
     bridge_file = ROOT / "data-computador" / "ponte"
-    if not SCREEN.fullmatch(args.tv) or not bridge_file.exists():
-        raise SystemExit("use um nome curto (letras minúsculas, números) depois de ligar a ponte com --migrar")
-    key = read_key(ROOT / "data-computador", create=False)
-    print(f"{bridge_file.read_text().strip()}/entrar-tv?k={tv_key(key)}&tela={args.tv}")
+    if bridge_file.exists():
+        base, key = bridge_file.read_text().strip(), read_key(ROOT / "data-computador", create=False)
+    else:
+        base = f"http://{args.endereco or lan_ip()}:{args.porta}"
+        key = read_key(args.dados or ROOT / "data", create=True)
+    print(f"{base}/entrar-tv?k={tv_key(key)}&tela={args.tv}")
 elif args.migrar:
     from karaoke import migrate
 
@@ -96,5 +101,6 @@ else:
     lan = {"ip": args.endereco or lan_ip(), "port": args.porta} if shared else None
     if lan:
         print(f"Celulares na rede: leia o QR code na tela do karaokê ({lan['ip']}:{args.porta})")
-    uvicorn.run(create_app(library, jobs, Queue(data / "queue.json"), lan=lan, key=key),
+    tv_secret = read_key(data, create=True) if args.rede else None
+    uvicorn.run(create_app(library, jobs, Queue(data / "queue.json"), lan=lan, key=key, tv_secret=tv_secret),
                 host="0.0.0.0" if shared else "127.0.0.1", port=args.porta, proxy_headers=False)

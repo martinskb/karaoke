@@ -54,10 +54,11 @@ class Timing(BaseModel):
     lines: list[Line]
 
 
-def create_app(library, jobs, queue, lan=None, key: str | None = None) -> FastAPI:
+def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret: str | None = None) -> FastAPI:
     app = FastAPI()
     invite = guest.Invite()
-    guest.add_gate(app, lan, invite, key)
+    tv_secret = key or tv_secret  # na ponte, a chave da TV sai da chave da casa
+    guest.add_gate(app, lan, invite, key, tv_secret)
 
     @app.middleware("http")
     async def same_origin(request: Request, call_next):
@@ -161,7 +162,7 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None) -> FastAP
         # a faixa de uma música não muda: o navegador guarda e não baixa de novo
         return FileResponse(path, media_type=kind, headers={"Cache-Control": "private, max-age=604800"})
 
-    guest.add_routes(app, library, jobs, queue, lan, invite, key)
+    guest.add_routes(app, library, jobs, queue, lan, invite, tv_secret)
     if isinstance(jobs, bridge.Dispatch):
         bridge.add_worker_routes(app, library, jobs)
 

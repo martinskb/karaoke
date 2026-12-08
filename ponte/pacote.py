@@ -1,6 +1,6 @@
 """Gera dist/pilha.yml: um arquivo só, com o código da ponte e a chave, para o Portainer.
 
-Uso: uv run python ponte/pacote.py [IP do Umbrel]
+Uso: uv run python ponte/pacote.py IP-DO-SERVIDOR
 """
 
 import base64
@@ -69,4 +69,6 @@ def _secret(path: Path, text: str):
 
 
 if __name__ == "__main__":
-    print(make(ROOT, sys.argv[1] if len(sys.argv) > 1 else "192.168.3.69"))
+    if len(sys.argv) != 2:
+        sys.exit("uso: uv run python ponte/pacote.py IP-DO-SERVIDOR")
+    print(make(ROOT, sys.argv[1]))

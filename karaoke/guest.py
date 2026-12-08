@@ -98,7 +98,7 @@ def is_tv(text: str, key: str | None) -> bool:
     return bool(key) and secrets.compare_digest(text.encode(), tv_key(key).encode())
 
 
-def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None):
+def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None, tv_secret: str | None = None):
     searches = defaultdict(deque)
 
     def denied(message="leia o QR code de novo", status=403):
@@ -113,7 +113,7 @@ def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None):
             return any(request.method == m and re.fullmatch(p, path) for m, p in routes)
 
         if not is_host(request, key) and not (lan and path in ("/entrar", "/entrar-tv")):
-            if is_tv(request.cookies.get("tv", ""), key) and listed(TV_ROUTES):
+            if is_tv(request.cookies.get("tv", ""), tv_secret) and listed(TV_ROUTES):
                 request.state.tv = True
             else:
                 if not lan or not invite.matches(request.cookies.get("sessao", "")):
@@ -129,7 +129,7 @@ def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None):
         return await call_next(request)
 
 
-def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, key: str | None = None):
+def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secret: str | None = None):
     new_songs = defaultdict(deque)
 
     @app.get("/api/status")
@@ -154,7 +154,7 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, key: str
 
     @app.get("/entrar-tv")
     def enter_tv(request: Request, k: str = ""):
-        if not is_tv(k, key):
+        if not is_tv(k, tv_secret):
             raise HTTPException(403, "chave da TV errada")
         response = RedirectResponse(f"/tv.html?tela={request.state.screen}", status_code=303)
         response.set_cookie("tv", k, max_age=400 * 86400, httponly=True, samesite="strict")

@@ -75,7 +75,8 @@ def test_gpu_failure_sets_erro(env):
 def test_start_requeues_interrupted(env):
     lib, jobs, _, mp = env
     lib.create(dict(lib.get(ID), id="b" * 11, state="pronta"))
-    (lib.dir("b" * 11) / "melody.json").write_text("{}")
+    for name in ("melody.json", "guia.m4a"):  # completa: não volta para a fila
+        (lib.dir("b" * 11) / name).write_text("{}")
     lib.update(ID, state="separando")
     mp.setattr(jobs_mod.threading.Thread, "start", lambda self: None)
     jobs.start()

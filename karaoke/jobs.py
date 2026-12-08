@@ -43,8 +43,10 @@ class Jobs:
 
     def start(self):
         for meta in self.library.list():
-            no_melody = meta["state"] == "pronta" and not (self.library.dir(meta["id"]) / "melody.json").exists()
-            if meta["state"] not in DONE or no_melody:
+            # música pronta de antes: refaz só o que falta (melodia da pontuação, áudio da TV)
+            old = meta["state"] == "pronta" and not all(
+                (self.library.dir(meta["id"]) / name).exists() for name in ("melody.json", "guia.m4a"))
+            if meta["state"] not in DONE or old:
                 self.add(meta["id"])
         threading.Thread(target=self._loop, daemon=True).start()
 
