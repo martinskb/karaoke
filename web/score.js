@@ -20,6 +20,7 @@ export function createScore({ hop, midi }) {
       }
       return count ? Math.round((100 * sum) / count) : null;
     },
+    hit: (frame) => hits.get(frame) ?? 0,
     reset: () => hits.clear(),
   };
 }

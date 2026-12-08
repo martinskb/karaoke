@@ -1,7 +1,9 @@
-import { drawLane } from "./lane.js";
+import { createLane } from "./lane.js";
 import { calibrate, listMics, openMic } from "./mic.js";
+import { advice } from "./notes.js";
+import { paletteFrom } from "./palette.js";
 import { createPlayer } from "./player.js";
-import { createScore } from "./score.js";
+import { createScore, distance } from "./score.js";
 import { activeAt, cue, fill, shiftFrom } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -150,7 +152,7 @@ let player, timing, songId, frame, drawn;
 let filling = []; // [span, palavra ou linha] da linha atual
 
 let loading = false;
-let melody, score, mic, trail, loop, lineScore, ended;
+let melody, score, mic, trail, loop, lineScore, ended, lane, colors;
 
 async function sing(song) {
   if (loading || player) return; // dois cliques abririam dois tocadores
@@ -167,6 +169,9 @@ async function sing(song) {
   say("");
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
   score = melody && createScore(melody);
+  lane = melody && createLane($("#lane"), melody);
+  setColors(null);
+  if (song.art) paletteFrom(song.art).then((found) => songId === song.id && setColors(found));
   resetScore();
   setLoop(null);
   $("#lane").hidden = !melody;
@@ -283,22 +288,47 @@ function scoreLine(index) {
   showScore();
 }
 
+const DEFAULT_COLORS = { accent: "hsl(45 100% 65%)", accent2: "hsl(330 95% 72%)" };
+
+function setColors(found) {
+  colors = found ?? DEFAULT_COLORS;
+  $("#stage").style.setProperty("--accent", colors.accent);
+  $("#stage").style.setProperty("--accent2", colors.accent2);
+}
+
 function train(now) {
   if (loop?.b !== undefined && now >= loop.b) player.seek(Math.max(0, loop.a - 1));
-  if (!melody) return;
+  if (!melody) return showMeter([]);
   if (mic && player.playing) {
     // o atraso medido já inclui a saída, que position() também desconta
     const t = now + (player.context.outputLatency || 0) - $("#latency").value / 1000;
     const note = mic.read();
     score.add(t, note);
     trail.push({ t, note });
-    trail = trail.filter((p) => p.t > t - 3 && p.t <= t);
+    trail = trail.filter((p) => p.t > t - 0.25 && p.t <= t);
   }
   if (mic && !ended && player.ended) {
     ended = true;
     showScore();
   }
-  drawLane($("#lane"), melody, now, trail);
+  const live = mic && player.playing;
+  const offsets = [];
+  for (const { t, note } of live ? trail : []) {
+    const ref = melody.midi[Math.floor(t / melody.hop)];
+    if (note !== null && ref != null) offsets.push(distance(note, ref));
+  }
+  showMeter(offsets);
+  const sung = live ? (trail.at(-1)?.note ?? null) : null;
+  lane(now, { score, sung, mic: Boolean(mic), ...colors });
+}
+
+function showMeter(offsets) {
+  $("#meter").hidden = !mic;
+  const tip = advice(offsets);
+  $("#meter").dataset.state = !tip ? "idle" : Math.abs(tip.off) <= 1 ? "ok" : "off";
+  $("#needle").style.left = `${50 + Math.max(-2, Math.min(2, tip?.off ?? 0)) * 23}%`;
+  const text = tip?.text ?? "♪";
+  if ($("#tip").textContent !== text) $("#tip").textContent = text;
 }
 
 function closeMic() {
@@ -306,7 +336,7 @@ function closeMic() {
   mic = null;
   $("#micButton").textContent = "Ligar microfone";
   $("#micButton").setAttribute("aria-pressed", false);
-  for (const id of ["#micChoice", "#latencyField", "#calibrate"]) $(id).hidden = true;
+  for (const id of ["#micChoice", "#latencyField", "#calibrate", "#meter"]) $(id).hidden = true;
 }
 
 async function startMic(deviceId) {

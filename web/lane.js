@@ -1,37 +1,69 @@
-// Faixa de notas: 2 s para trás, 4 s para a frente.
+// Pílulas: cada nota do original é um bloco que se enche onde você acertou.
+import { toNotes } from "./notes.js";
 import { distance } from "./score.js";
 
 const BEFORE = 2;
 const AFTER = 4;
+const THICK = 16;
 
-export function drawLane(canvas, melody, now, trail) {
-  const width = (canvas.width = canvas.clientWidth);
-  const height = (canvas.height = canvas.clientHeight);
-  const g = canvas.getContext("2d");
-  const first = Math.max(0, Math.floor((now - BEFORE) / melody.hop));
-  const frames = melody.midi.slice(first, Math.ceil((now + AFTER) / melody.hop));
-  const notes = frames.filter((n) => n !== null);
-  const low = (notes.length ? Math.min(...notes) : 54) - 3;
-  const high = (notes.length ? Math.max(...notes) : 66) + 3;
-  const x = (t) => ((t - now + BEFORE) / (BEFORE + AFTER)) * width;
-  const y = (n) => height - ((n - low) / (high - low)) * height;
+export function createLane(canvas, melody) {
+  const notes = toNotes(melody);
+  // altura fixa por música, para as notas não pularem enquanto rolam
+  const pitches = notes.map((n) => n.note).sort((a, b) => a - b);
+  const low = (pitches[Math.floor(pitches.length * 0.02)] ?? 54) - 3;
+  const high = (pitches[Math.floor(pitches.length * 0.98)] ?? 66) + 3;
 
-  g.fillStyle = "#8ab4ff";
-  frames.forEach((note, i) => {
-    if (note !== null) g.fillRect(x((first + i) * melody.hop), y(note) - 4, x(melody.hop) - x(0) + 1, 8);
-  });
-  g.fillStyle = "#fff";
-  g.fillRect(x(now), 0, 2, height);
+  return function draw(now, { score, sung, mic, accent, accent2 }) {
+    const ratio = devicePixelRatio || 1;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    const g = canvas.getContext("2d");
+    g.scale(ratio, ratio);
+    const x = (t) => ((t - now + BEFORE) / (BEFORE + AFTER)) * width;
+    const y = (n) => height - THICK - ((Math.min(high, Math.max(low, n)) - low) / (high - low)) * (height - 2 * THICK);
+    const gradient = g.createLinearGradient(0, 0, width, 0);
+    gradient.addColorStop(0, accent);
+    gradient.addColorStop(0.6, accent2);
 
-  for (const { t, note } of trail) {
-    if (note === null) continue;
-    const ref = melody.midi[Math.floor(t / melody.hop)];
-    // desenha na oitava da referência; sem referência, na oitava do meio da faixa
-    const target = ref ?? (low + high) / 2;
-    const off = distance(note, target);
-    g.fillStyle = ref === null || ref === undefined ? "#888" : Math.abs(off) <= 1 ? "#5ee06a" : "#ff7a59";
+    for (const note of notes) {
+      if (note.end < now - BEFORE || note.start > now + AFTER) continue;
+      const left = x(note.start);
+      const top = y(note.note) - THICK / 2;
+      const size = Math.max(x(note.end) - left - 2, THICK / 2);
+      g.fillStyle = "#ffffff59";
+      g.beginPath();
+      g.roundRect(left, top, size, THICK, THICK / 2);
+      g.fill();
+      if (note.start >= now) continue;
+      g.save();
+      g.clip(); // o enchimento respeita as pontas redondas
+      g.fillStyle = gradient;
+      if (!mic) {
+        g.globalAlpha = 0.55;
+        g.fillRect(left, top, x(now) - left, THICK);
+      } else {
+        for (let f = Math.round(note.start / melody.hop); f * melody.hop < Math.min(note.end, now); f++) {
+          const hit = score.hit(f);
+          if (!hit) continue;
+          g.globalAlpha = hit;
+          g.fillRect(x(f * melody.hop), top, x(melody.hop) - x(0) + 0.5, THICK);
+        }
+      }
+      g.restore();
+    }
+
+    g.fillStyle = "#ffffff55";
+    g.fillRect(x(now) - 1, 0, 2, height);
+    if (sung === null) return;
+    // tua voz: um ponto na oitava da nota que está valendo
+    const target = melody.midi[Math.floor(now / melody.hop)] ?? (low + high) / 2;
+    g.shadowColor = g.fillStyle = "#fff";
+    g.shadowBlur = 16;
     g.beginPath();
-    g.arc(x(t), y(target + off), 4, 0, 2 * Math.PI);
+    g.arc(x(now), y(target + distance(sung, target)), 7, 0, 2 * Math.PI);
     g.fill();
-  }
+    g.shadowBlur = 0;
+  };
 }
