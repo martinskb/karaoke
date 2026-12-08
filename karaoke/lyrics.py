@@ -1,0 +1,50 @@
+import re
+
+import httpx
+
+HEADERS = {"User-Agent": "karaoke-local/0.1"}
+
+
+def clean_title(title: str) -> str:
+    title = re.sub(r"[(\[{].*?[)\]}]", " ", title)
+    title = re.sub(r"(?i)\s(ft|feat)\.?\s.*$", " ", title)
+    title = re.sub(r"\s[-–—|]\s", " ", title)
+    return " ".join(title.split())
+
+
+def parse_lrc(lrc: str) -> list:
+    marks = []
+    for row in lrc.splitlines():
+        if m := re.match(r"\[(\d+):(\d+(?:\.\d+)?)\](.*)", row.strip()):
+            marks.append((int(m[1]) * 60 + float(m[2]), m[3].strip()))
+    marks.sort()
+    ends = [t for t, _ in marks[1:]] + [marks[-1][0] + 5] if marks else []
+    return [{"text": text, "start": t, "end": end, "words": []} for (t, text), end in zip(marks, ends) if text]
+
+
+def search_lyrics(query: str) -> list:
+    r = httpx.get("https://lrclib.net/api/search", params={"q": query}, headers=HEADERS, timeout=20)
+    r.raise_for_status()
+    return [
+        {
+            "synced": c.get("syncedLyrics"),
+            "plain": c.get("plainLyrics") or "",
+            "name": f'{c.get("artistName", "")} - {c.get("trackName", "")}',
+            "duration": c.get("duration") or 0,
+        }
+        for c in r.json()
+        if not c.get("instrumental") and (c.get("plainLyrics") or c.get("syncedLyrics"))
+    ]
+
+
+def pick(candidates: list, duration: float):
+    close = [c for c in candidates if c["synced"] and abs(c["duration"] - duration) <= 3]
+    return min(close, key=lambda c: abs(c["duration"] - duration), default=None)
+
+
+def find_art(query: str):
+    r = httpx.get("https://itunes.apple.com/search", params={"entity": "song", "limit": 1, "term": query},
+                  headers=HEADERS, timeout=20)
+    r.raise_for_status()
+    results = r.json()["results"]
+    return results[0]["artworkUrl100"].replace("100x100", "600x600") if results else None
