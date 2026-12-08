@@ -177,3 +177,30 @@ def test_melody_failure_still_leaves_the_song_singable(env, old):
     jobs.run = run
     jobs.process(ID)
     assert lib.get(ID)["state"] == "pronta"
+
+
+def test_japanese_aligns_on_japanese_and_shows_the_ready_romaji(env):
+    lib, jobs, _, mp = env
+    lib.update(ID, language="ja")
+    japanese = {"synced": "[00:01.00]君の名前", "plain": "君の名前", "name": "ja", "duration": 100}
+    ready = {"synced": "[00:01.00]Kimi no namae", "plain": "Kimi no namae", "name": "rom", "duration": 100}
+    mp.setattr(jobs_mod.lyrics, "search_lyrics", lambda q: [ready, japanese])
+    aligned = []
+
+    def run(cmd, **kwargs):
+        song = lib.dir(ID)
+        if cmd[2].endswith("align"):
+            aligned.extend(json.loads((song / "candidates.json").read_text()))
+            words = [{"text": c, "start": 1.0 + i, "end": 2.0 + i, "probability": 0.9} for i, c in enumerate("君の名前")]
+            (song / "align.json").write_text(json.dumps(
+                {"lines": [{"text": "君の名前", "start": 1.0, "end": 5.0, "words": words}], "voiced": [], "choice": 0}))
+        elif cmd[2].endswith("separate"):
+            for name in ("instrumental", "lead", "backing"):
+                (song / f"{name}.flac").write_text("x")
+
+    jobs.run = run
+    jobs.process(ID)
+    assert lib.get(ID)["state"] == "pronta", lib.get(ID)["error"]
+    assert [c[0]["text"] for c in aligned] == ["君の名前"]
+    timing = lib.read_timing(ID)
+    assert (timing["source"], timing["lines"][0]["text"]) == ("palavra", "Kimi no namae")

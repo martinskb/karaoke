@@ -1,3 +1,4 @@
+from karaoke import lyrics
 from karaoke.lyrics import clean_title, close_matches, parse_lrc, search_query
 
 
@@ -22,3 +23,10 @@ def test_search_query_adds_artist_from_channel_only_when_title_lacks_it():
     assert search_query("Lugar Ao Sol", "Charlie Brown Jr. - Topic") == "Charlie Brown Jr. Lugar Ao Sol"
     assert search_query("Charlie Brown Jr - Lugar ao Sol", "Radar Records Oficial") == "Charlie Brown Jr Lugar ao Sol"
     assert search_query("Adele Hello", "AdeleVEVO") == "Adele Hello"
+
+
+def test_video_jargon_does_not_reach_the_lyrics_search():
+    title = 'LiSA "ADAMAS" MUSiC CLiP ("Sword Art Online: Alicization" Opening Theme Song)'
+    assert lyrics.search_query(title, "LiSA Official YouTube") == "LiSA ADAMAS"
+    assert lyrics.search_query("YOASOBI「アイドル」Official Music Video", "Ayase / YOASOBI") == "YOASOBI アイドル"
+    assert lyrics.clean_title("Banda - Clipe Oficial Da Vida") == "Banda Da Vida"

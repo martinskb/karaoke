@@ -11,7 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from karaoke import guest, lyrics, youtube
 
 WEB = Path(__file__).resolve().parents[1] / "web"
-Language = Literal["pt", "en"]
+Language = Literal["pt", "en", "ja"]
 Seconds = float
 
 

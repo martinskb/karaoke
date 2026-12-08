@@ -40,7 +40,7 @@ def allow(recent: deque, limit: int, seconds: int) -> bool:
 class NewEntry(BaseModel):
     song_id: str = Field(pattern=r"^[A-Za-z0-9_-]{11}$")
     name: str = Field(max_length=30, pattern=r"\S")
-    language: Literal["pt", "en"] = "pt"
+    language: Literal["pt", "en", "ja"] = "pt"
 
 
 def is_host(request: Request) -> bool:

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import threading
 
-from karaoke import lyrics, youtube
+from karaoke import lyrics, romaji, youtube
 from karaoke.timing import choose, shifted
 
 DONE = ("pronta", "sem_letra", "erro")
@@ -94,17 +94,22 @@ class Jobs:
             # sincronia já feita (e talvez ajustada à mão) não é refeita
             if not lib.read_timing(id):
                 options = [meta["lyrics"]] if meta.get("lyrics") else []
-                if not options:
+                found, japanese = [], meta["language"] == "ja"
+                if not options or japanese:
                     try:
-                        options = lyrics.close_matches(lyrics.search_lyrics(query), meta["duration"])
+                        found = lyrics.search_lyrics(query)
                     except Exception:
-                        options = []  # site fora do ar: o usuário escolhe depois
-                    if not options:
-                        lib.update(id, state="sem_letra")
-                        return
+                        pass  # site fora do ar: o usuário escolhe depois
+                    options = options or lyrics.close_matches(found, meta["duration"])
+                ready = None
+                if japanese:
+                    options, ready = self._japanese(options, found, meta["duration"])
+                if not options:
+                    lib.update(id, state="sem_letra")
+                    return
 
                 step("alinhando")
-                found = self._align(id, options, meta["language"])
+                found = self._align(id, options, meta["language"], ready)
                 lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
             lib.update(id, state="pronta", error=None)
         except Exception as e:
@@ -120,7 +125,27 @@ class Jobs:
             path.replace(song / path.name)
         shutil.rmtree(partial)
 
-    def _align(self, id: str, options: list, language: str) -> dict:
+    def _japanese(self, options: list, found: list, duration: float):
+        """(letras em japonês para marcar o tempo, linhas do romaji pronto para mostrar)."""
+        def close(japanese):
+            return lyrics.close_matches(
+                [c for c in found if romaji.has_japanese(c["synced"]) is japanese], duration)
+
+        latin = close(False)
+        first = options[0] if len(options) == 1 else None  # letra escolhida ou colada pelo usuário
+        if first and not romaji.has_japanese(first.get("synced") or first.get("plain")):
+            ready, options = first, close(True) or options
+        else:
+            ready = latin[0] if latin else None
+            if not (first and romaji.has_japanese(first.get("synced") or first.get("plain"))):
+                options = close(True) or options
+        if not ready or not romaji.has_japanese(options[0].get("synced") or options[0].get("plain")):
+            return options, None
+        lines = lyrics.parse_lrc(ready.get("synced") or "") or [
+            {"text": t.strip(), "start": 0.0, "end": 0.0} for t in ready.get("plain", "").splitlines() if t.strip()]
+        return options, lines
+
+    def _align(self, id: str, options: list, language: str, ready: list | None = None) -> dict:
         """Alinha e devolve a letra escolhida (a que melhor encaixa na voz)."""
         song = self.library.dir(id)
         synced = [(o, lrc) for o in options if o.get("synced") and (lrc := lyrics.parse_lrc(o["synced"]))]
@@ -139,5 +164,6 @@ class Jobs:
             found, lrc = synced[result.get("choice") or 0]
             lrc = shifted(lrc, result.get("shift", 0.0))
             texts = [line["text"] for line in lrc]
-        self.library.write_timing(id, choose(result["lines"], lrc, texts, result["voiced"]))
+        timing = choose(result["lines"], lrc, texts, result["voiced"])
+        self.library.write_timing(id, romaji.apply(timing, ready) if language == "ja" else timing)
         return found

@@ -5,11 +5,13 @@ requires-python = "==3.12.*"
 dependencies = [
     "audio-separator[gpu]",
     "audioread>=3.1.0",
+    "cutlet>=0.5.2",
     "fastapi",
     "httpx",
     "segno>=1.6.6",
     "stable-ts",
     "torchcrepe>=0.0.24",
+    "unidic-lite>=1.0.8",
     "uvicorn",
     "yt-dlp",
 ]

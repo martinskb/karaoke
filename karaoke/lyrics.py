@@ -6,7 +6,9 @@ HEADERS = {"User-Agent": "karaoke-local/0.1"}
 
 
 def clean_title(title: str) -> str:
-    title = re.sub(r"[(\[{].*?[)\]}]", " ", title)
+    title = re.sub(r"[(\[{（【].*?[)\]}）】]", " ", title)
+    title = re.sub(r"(?i)\b(official\s+)?(music|lyric)\s*(video|clip)\b|\bclipe\s+oficial\b|\bofficial\s+(video|audio|mv)\b", " ", title)
+    title = re.sub(r'["“”「」『』]', " ", title)
     title = re.sub(r"(?i)\s(ft|feat)\.?\s.*$", " ", title)
     title = re.sub(r"\s[-–—|]\s", " ", title)
     return " ".join(title.split())
@@ -14,8 +16,8 @@ def clean_title(title: str) -> str:
 
 def search_query(title: str, channel: str) -> str:
     query = clean_title(title)
-    artist = re.sub(r"(?i)(\s*-\s*topic|vevo|\s+(oficial|official))$", "", channel).strip()
-    if re.search(r"\s[-–—|]\s", title) or artist.lower() in query.lower():
+    artist = re.sub(r"(?i)(\s*-\s*topic|vevo|\s+(oficial|official)(\s+(youtube|channel))?)$", "", channel).strip()
+    if re.search(r"\s[-–—|]\s", title) or any(a.lower() in query.lower() for a in artist.split(" / ")):
         return query
     return f"{artist} {query}"
 
