@@ -74,7 +74,8 @@ $("#search").onsubmit = async (event) => {
           add.disabled = false;
         }
       };
-      return el("li", {}, el("span", {}, video.title, el("small", {}, video.channel)), add);
+      return el("li", {}, el("img", { className: "thumb", alt: "", src: `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg` }),
+        el("span", {}, video.title, el("small", {}, video.channel)), add);
     }));
   }
 };

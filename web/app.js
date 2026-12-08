@@ -80,7 +80,8 @@ function resultRow(video, language) {
     $("#preview").replaceChildren();
     await refresh();
   };
-  return el("li", {}, el("span", {}, video.title, el("small", {}, `${video.channel}, ${minutes(video.duration)}`)),
+  return el("li", {}, el("img", { className: "thumb", alt: "", src: `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg` }),
+    el("span", {}, video.title, el("small", {}, `${video.channel}, ${minutes(video.duration)}`)),
     button("Prévia", preview), button("Adicionar", add));
 }
 
@@ -157,8 +158,9 @@ $("#startNext").onclick = () => start(upcoming());
 
 // a música da vez terminou: sai da fila
 async function finishTurn() {
-  if (turn) await api(`queue/${turn}`, "DELETE").catch(() => {});
-  turn = null;
+  const done = turn;
+  turn = null; // antes do await: "Começar" pode trocar a vez enquanto apagamos
+  if (done) await api(`queue/${done}`, "DELETE").catch(() => {});
   await refreshQueue();
 }
 
@@ -176,12 +178,12 @@ function openLyrics(song) {
   $("#lyricsSearch").reset();
   $("#paste").reset();
   $("#candidates").replaceChildren();
-  $("#lyricsLanguage").value = song.language;
+  $(`#lyricsLanguage [value="${song.language}"]`).checked = true;
   $("#lyrics").showModal();
 }
 
 async function useLyrics(choice) {
-  await api(`songs/${editing.id}/lyrics`, "PUT", { ...choice, language: $("#lyricsLanguage").value });
+  await api(`songs/${editing.id}/lyrics`, "PUT", { ...choice, language: $("#lyricsLanguage :checked").value });
   $("#lyrics").close();
   await refresh();
 }
@@ -279,7 +281,7 @@ function tick() {
   $("#count").textContent = count ?? "";
   for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
   train(now);
-  if (player.ended && !finished) {
+  if (player.ended && !finished && loop?.b == null) {
     finished = true;
     wake();
     finishTurn();
@@ -371,7 +373,7 @@ function setColors(found) {
 }
 
 function train(now) {
-  if (loop?.b !== undefined && now >= loop.b) player.seek(Math.max(0, loop.a - 1));
+  if (loop?.b !== undefined && (now >= loop.b || player.ended)) player.seek(Math.max(0, loop.a - 1));
   if (!melody) return showMeter([]);
   if (mic && player.playing) {
     // o atraso medido já inclui a saída, que position() também desconta
@@ -495,7 +497,7 @@ for (const slider of document.querySelectorAll("[data-track]")) {
 }
 addEventListener("keydown", (event) => {
   // em botão, o espaço já clica
-  if (!player || event.code !== "Space" || event.target.closest("button, select, input") || $("#aids").open) return;
+  if (!player || event.code !== "Space" || event.target.closest("button, select, input:not([type=range])") || $("#aids").open) return;
   event.preventDefault();
   toggle();
 });

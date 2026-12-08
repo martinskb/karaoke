@@ -107,3 +107,22 @@ def test_room_only_in_lan_mode(env, tmp_path):
     _, host, _, _ = env
     room = host.get("/api/room").json()
     assert room["url"] == "http://192.168.3.2:8000/entrar?c=codigo-da-sessao" and room["qr"].startswith("data:image/svg")
+
+
+def test_new_cookies_do_not_buy_new_queue_slots(env):
+    client, _, _, _ = env
+    codes = [client().post("/api/queue", json={"song_id": ID, "name": "Bia"}).status_code for _ in range(4)]
+    assert codes == [200] * 3 + [409]
+
+
+def test_guest_cannot_keep_preparing_new_songs(env):
+    client, host, _, jobs = env
+    bia, codes = client(), []
+    for n in range(guest_mod.NEW_SONGS_PER_HOUR + 1):
+        r = bia.post("/api/queue", json={"song_id": f"abcdefghij{n}", "name": "Bia"})
+        codes.append(r.status_code)
+        if r.status_code == 200:
+            bia.delete(f"/api/queue/{r.json()['item']}")
+    assert codes == [200] * guest_mod.NEW_SONGS_PER_HOUR + [429]
+    assert len(jobs.added) == guest_mod.NEW_SONGS_PER_HOUR
+    assert host.post("/api/queue", json={"song_id": "zzzzzzzzzzz", "name": "Eu"}).status_code == 200

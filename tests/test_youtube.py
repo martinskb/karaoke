@@ -28,3 +28,19 @@ def test_download_refuses_long_unknown_or_live(info):
 
 def test_download_accepts_normal_song():
     assert youtube.refuse({"duration": 200}) is None
+
+
+@pytest.mark.parametrize("link", [
+    "https://www.youtube.com/watch?v=bx1Bh8ZvH84&list=abc",
+    "https://youtu.be/bx1Bh8ZvH84?si=x",
+    "youtube.com/shorts/bx1Bh8ZvH84",
+])
+def test_pasted_link_returns_that_exact_video(monkeypatch, link):
+    video = {"id": "bx1Bh8ZvH84", "title": "t", "channel": "c", "duration": 10}
+    monkeypatch.setattr(youtube, "info", lambda id: video if id == "bx1Bh8ZvH84" else None)
+    assert youtube.search(link) == [video]
+
+
+def test_link_from_another_site_is_not_treated_as_a_video():
+    assert youtube.video_id("https://evil.example/watch?v=bx1Bh8ZvH84") is None
+    assert youtube.video_id("wonderwall oasis") is None

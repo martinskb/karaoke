@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import yt_dlp
@@ -5,12 +6,26 @@ import yt_dlp
 BASE = {"quiet": True, "no_warnings": True, "noprogress": True}
 
 
+LINK = re.compile(r"(?:https?://)?(?:www\.|m\.|music\.)?(?:youtu\.be/|youtube\.com/(?:watch\?(?:[^#\s]*&)?v=|shorts/))([\w-]{11})(?![\w-])")
+
+
+def video_id(text: str) -> str | None:
+    match = LINK.match(text.strip())
+    return match and match[1]
+
+
 def search(query: str) -> list:
+    if id := video_id(query):
+        try:
+            video = info(id)  # link colado: aquele vídeo, sem adivinhar
+        except yt_dlp.utils.DownloadError:
+            return []
+        return [video] if video["duration"] else []
     with yt_dlp.YoutubeDL(BASE | {"extract_flat": True}) as ydl:
-        info = ydl.extract_info(f"ytsearch5:{query}", download=False)
+        data = ydl.extract_info(f"ytsearch5:{query}", download=False)
     return [
         {"id": e["id"], "title": e.get("title") or "", "channel": e.get("channel") or "", "duration": e["duration"]}
-        for e in info["entries"]
+        for e in data["entries"]
         if e.get("duration")
     ]
 

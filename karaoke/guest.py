@@ -22,9 +22,19 @@ GUEST_ROUTES = [
     ("POST", r"/api/queue"),
     ("DELETE", r"/api/queue/[\w-]+"),
 ]
-DEVICE = re.compile(r"[\w-]{22}")
 MAX_PREPARING = 10
 SEARCHES_PER_MINUTE = 10
+NEW_SONGS_PER_HOUR = 5
+
+
+def allow(recent: deque, limit: int, seconds: int) -> bool:
+    now = time.monotonic()
+    while recent and now - recent[0] > seconds:
+        recent.popleft()
+    if len(recent) >= limit:
+        return False
+    recent.append(now)
+    return True
 
 
 class NewEntry(BaseModel):
@@ -52,33 +62,26 @@ def add_gate(app: FastAPI, lan):
         path = request.url.path
         if not is_host(request) and not (lan and path == "/entrar"):
             code = request.cookies.get("sessao", "")
-            device = request.cookies.get("aparelho", "")
-            if not lan or not secrets.compare_digest(code.encode(), lan["code"].encode()) or not DEVICE.fullmatch(device):
+            if not lan or not secrets.compare_digest(code.encode(), lan["code"].encode()):
                 return denied()
             if not any(request.method == m and re.fullmatch(p, path) for m, p in GUEST_ROUTES):
                 return denied("só no computador do karaokê")
-            request.state.owner = device
-            if path == "/api/search":
-                recent = searches[request.client.host]
-                now = time.monotonic()
-                while recent and now - recent[0] > 60:
-                    recent.popleft()
-                if len(recent) >= SEARCHES_PER_MINUTE:
-                    return denied("muitas buscas; espere um minuto", 429)
-                recent.append(now)
+            # o convidado é o aparelho na rede: cookie dá para inventar, o IP não
+            request.state.owner = request.client.host
+            if path == "/api/search" and not allow(searches[request.client.host], SEARCHES_PER_MINUTE, 60):
+                return denied("muitas buscas; espere um minuto", 429)
         return await call_next(request)
 
 
 def add_routes(app: FastAPI, library, jobs, queue, lan, port: int = 8000):
+    new_songs = defaultdict(deque)
+
     @app.get("/entrar")
-    def enter(request: Request, c: str = ""):
+    def enter(c: str = ""):
         if not lan or not secrets.compare_digest(c.encode(), lan["code"].encode()):
             raise HTTPException(403, "leia o QR code de novo")
-        device = request.cookies.get("aparelho", "")
         response = RedirectResponse("/celular.html", status_code=303)
-        for key, value in (("sessao", lan["code"]),
-                           ("aparelho", device if DEVICE.fullmatch(device) else secrets.token_urlsafe(16))):
-            response.set_cookie(key, value, max_age=86400, httponly=True, samesite="strict")
+        response.set_cookie("sessao", lan["code"], max_age=86400, httponly=True, samesite="strict")
         return response
 
     @app.get("/api/room")
@@ -108,6 +111,9 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, port: int = 8000):
             raise HTTPException(409, str(error))
         if known:
             return item
+        if owner and not allow(new_songs[owner], NEW_SONGS_PER_HOUR, 3600):
+            queue.remove(item["item"])
+            raise HTTPException(429, "muitas músicas novas; peça uma que já está no karaokê ou espere")
         try:
             video = youtube.info(new.song_id)
         except Exception:

@@ -13,8 +13,12 @@
     <section id="songsSide">
       <h1>O que vamos cantar?</h1>
       <form id="search">
-        <input name="q" required placeholder="Música ou artista no YouTube" aria-label="Buscar no YouTube">
-        <select name="language" aria-label="Idioma da letra"><option value="pt">Português</option><option value="en">Inglês</option></select>
+        <input name="q" required placeholder="Música, artista ou link do YouTube" aria-label="Buscar no YouTube">
+        <fieldset class="lang">
+          <legend>Idioma da letra</legend>
+          <label><input type="radio" name="language" value="pt" checked> Português</label>
+          <label><input type="radio" name="language" value="en"> Inglês</label>
+        </fieldset>
         <button class="solid">Buscar</button>
       </form>
       <ul id="results"></ul>
@@ -44,7 +48,11 @@
       <label>Ou cole a letra <textarea name="plain" rows="8" required></textarea></label>
       <button class="solid">Usar este texto</button>
     </form>
-    <label>Idioma <select id="lyricsLanguage"><option value="pt">Português</option><option value="en">Inglês</option></select></label>
+    <fieldset class="lang" id="lyricsLanguage">
+          <legend>Idioma da letra</legend>
+          <label><input type="radio" name="lyricsLanguage" value="pt" checked> Português</label>
+          <label><input type="radio" name="lyricsLanguage" value="en"> Inglês</label>
+        </fieldset>
     <form method="dialog"><button>Fechar</button></form>
   </dialog>
 
