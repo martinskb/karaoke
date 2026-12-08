@@ -6,7 +6,7 @@ import sys
 import threading
 
 from karaoke import lyrics, youtube
-from karaoke.timing import choose
+from karaoke.timing import choose, shifted
 
 DONE = ("pronta", "sem_letra", "erro")
 
@@ -69,19 +69,19 @@ class Jobs:
                 except Exception:
                     pass  # capa é enfeite
 
-            found = meta.get("lyrics")
-            if not found:
+            options = [meta["lyrics"]] if meta.get("lyrics") else []
+            if not options:
                 try:
-                    found = lyrics.pick(lyrics.search_lyrics(query), meta["duration"])
+                    options = lyrics.close_matches(lyrics.search_lyrics(query), meta["duration"])
                 except Exception:
-                    found = None  # site fora do ar: o usuário escolhe depois
-                if not found:
+                    options = []  # site fora do ar: o usuário escolhe depois
+                if not options:
                     lib.update(id, state="sem_letra")
                     return
-                lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
 
             lib.update(id, state="alinhando")
-            self._align(id, found, meta["language"])
+            found = self._align(id, options, meta["language"])
+            lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
             lib.update(id, state="pronta", error=None)
         except Exception as e:
             detail = (getattr(e, "stderr", None) or str(e)).strip().splitlines()
@@ -96,13 +96,24 @@ class Jobs:
             path.replace(song / path.name)
         shutil.rmtree(partial)
 
-    def _align(self, id: str, found: dict, language: str):
+    def _align(self, id: str, options: list, language: str) -> dict:
+        """Alinha e devolve a letra escolhida (a que melhor encaixa na voz)."""
         song = self.library.dir(id)
-        lrc = lyrics.parse_lrc(found["synced"]) if found.get("synced") else None
-        texts = [l["text"] for l in lrc] if lrc else [t.strip() for t in found["plain"].splitlines() if t.strip()]
-        if not texts:
-            raise ValueError("letra vazia")
-        (song / "lines.txt").write_text("\n".join(texts))
+        synced = [(o, lrc) for o in options if o.get("synced") and (lrc := lyrics.parse_lrc(o["synced"]))]
+        (song / "candidates.json").unlink(missing_ok=True)
+        if synced:
+            (song / "candidates.json").write_text(json.dumps([lrc for _, lrc in synced], ensure_ascii=False))
+        else:
+            texts = [t.strip() for t in options[0]["plain"].splitlines() if t.strip()]
+            if not texts:
+                raise ValueError("letra vazia")
+            (song / "lines.txt").write_text("\n".join(texts))
         self._gpu("align", song, language)
         result = json.loads((song / "align.json").read_text())
+        found, lrc = options[0], None
+        if synced:
+            found, lrc = synced[result.get("choice") or 0]
+            lrc = shifted(lrc, result.get("shift", 0.0))
+            texts = [line["text"] for line in lrc]
         self.library.write_timing(id, choose(result["lines"], lrc, texts, result["voiced"]))
+        return found

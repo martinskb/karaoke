@@ -37,8 +37,8 @@ Auto-tune e efeitos de voz, mudar o tom da música, contas/login, acesso pela in
 1. Busca com `yt-dlp` (`ytsearch5:`), com prévia de 5 s do meio via player do YouTube.
 2. Baixa o áudio.
 3. Separa na GPU com `audio-separator`: BS-Roformer (voz x instrumental) e depois um modelo karaokê (voz principal x backing).
-4. Letra: busca no LRCLIB (limpa o título, filtra por duração ±3 s); o usuário pode confirmar ou trocar a letra. Se não houver, cola o texto. O texto é alinhado palavra por palavra à voz principal desta gravação (alinhamento forçado, candidato `stable-ts`, idioma informado, modelo que caiba em 6 GB como large-v3-turbo em fp16).
-   - Falha = confiança média baixa ou diferença média acima de ~2 s das linhas do LRCLIB (descontado um deslocamento constante). Aí usa os tempos por linha do LRCLIB.
+4. Letra: busca no LRCLIB (artista + título, duração ±3 s). Entre as candidatas com tempo, escolhe a que melhor encaixa nos trechos com voz da faixa principal e calcula o deslocamento do clipe. As palavras são alinhadas dentro de cada linha (`stable-ts` `align_words`, large-v3-turbo). O usuário pode trocar a letra ou colar o texto (aí o alinhamento é livre).
+   - Linha mal alinhada usa o tempo do LRCLIB; se mais de um terço falhar, a música toda fica por linha.
    - Texto colado que falhar: espalha as linhas pelos trechos com voz, para ajuste manual.
    - A tela mostra de onde vieram os tempos.
 5. Melodia de referência: extrai a altura da voz principal (candidato `torchcrepe`).

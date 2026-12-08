@@ -45,9 +45,9 @@ def search_lyrics(query: str) -> list:
     ]
 
 
-def pick(candidates: list, duration: float):
+def close_matches(candidates: list, duration: float) -> list:
     close = [c for c in candidates if c["synced"] and abs(c["duration"] - duration) <= 3]
-    return min(close, key=lambda c: abs(c["duration"] - duration), default=None)
+    return sorted(close, key=lambda c: abs(c["duration"] - duration))[:8]
 
 
 def find_art(query: str):

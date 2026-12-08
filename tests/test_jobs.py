@@ -106,3 +106,21 @@ def test_interrupted_download_is_downloaded_again(env):
     jobs.process(ID)
     assert lib.get(ID)["state"] == "pronta"
     assert (lib.dir(ID) / "source.webm").exists()
+
+
+def test_keeps_the_candidate_that_fit_the_voice(env):
+    lib, jobs, _, mp = env
+    other = LYRICS | {"name": "certa", "synced": "[00:02.00]um\n[00:04.00]dois"}
+    mp.setattr(jobs_mod.lyrics, "search_lyrics", lambda q: [LYRICS, other])
+    inner = jobs.run
+
+    def run(cmd, **kwargs):
+        inner(cmd, **kwargs)
+        if cmd[2].endswith("align"):
+            assert len(json.loads((lib.dir(ID) / "candidates.json").read_text())) == 2
+            (lib.dir(ID) / "align.json").write_text(json.dumps({"lines": None, "voiced": [], "choice": 1, "shift": 5.0}))
+
+    jobs.run = run
+    jobs.process(ID)
+    assert lib.get(ID)["lyrics"]["name"] == "certa"
+    assert lib.read_timing(ID)["lines"][0]["start"] == 7.0

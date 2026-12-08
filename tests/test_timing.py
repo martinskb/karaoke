@@ -1,4 +1,4 @@
-from karaoke.timing import choose
+from karaoke.timing import best_fit, choose, shifted, windows
 
 
 def line(text, start, p=0.9):
@@ -39,3 +39,26 @@ def test_low_confidence_pasted_is_spread_inside_voiced():
 
 def test_no_voice_detected_still_returns_all_lines():
     assert len(choose(None, None, T, [])["lines"]) == 3
+
+
+def lrc_at(*starts):
+    return [{"text": "x", "start": s, "end": s + 3, "words": []} for s in starts]
+
+
+VOICE = [(38.0, 41.0), (44.0, 47.0), (52.0, 55.0)]
+
+
+def test_best_fit_prefers_lyrics_that_match_the_voice():
+    stretched, right = lrc_at(14, 22, 33), lrc_at(23, 29, 37)
+    index, shift = best_fit([stretched, right], VOICE)
+    assert index == 1 and abs(shift - 15) < 0.2
+
+
+def test_best_fit_without_voice_does_not_shift():
+    assert best_fit([lrc_at(10)], []) == (0, 0.0)
+
+
+def test_windows_are_ordered_and_never_negative():
+    got = windows(shifted(lrc_at(0, 3, 40), -2.0))
+    assert all(0 <= w["start"] < w["end"] for w in got)
+    assert all(a["end"] <= b["start"] for a, b in zip(got, got[1:]))

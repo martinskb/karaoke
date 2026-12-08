@@ -1,5 +1,53 @@
 from statistics import mean, median
 
+import numpy as np
+
+HOP = 0.1  # s
+
+
+def shifted(lrc: list, shift: float) -> list:
+    return [line | {"start": line["start"] + shift, "end": line["end"] + shift} for line in lrc]
+
+
+def _fit(lrc: list, voiced: list):
+    """Quanto as linhas caem onde há voz: (nota, deslocamento em s)."""
+    if not voiced or not lrc:
+        return 0.0, 0.0
+    mask = -np.ones(int((voiced[-1][1] + 120) / HOP))
+    for start, end in voiced:
+        mask[int(start / HOP):int(end / HOP)] = 1
+    spans = [(line["start"], min(line["end"], line["start"] + 5)) for line in lrc]
+    size = sum(end - start for start, end in spans) / HOP or 1
+
+    def score(shift):
+        total = 0.0
+        for start, end in spans:
+            a, b = max(round((start + shift) / HOP), 0), max(round((end + shift) / HOP), 0)
+            total += mask[a:b].sum() - 0.5 * mask[max(a - 10, 0):a].sum()  # antes da linha há um respiro
+        return total / size
+
+    # em empate, o menor deslocamento
+    best = max(sorted((i * HOP for i in range(-300, 601)), key=abs), key=score)
+    return float(score(best)), round(best, 1)
+
+
+def best_fit(candidates: list, voiced: list):
+    """(índice da letra que melhor encaixa na voz, deslocamento)."""
+    fits = [_fit(lrc, voiced) for lrc in candidates]
+    index = max(range(len(fits)), key=lambda i: fits[i][0])
+    return index, fits[index][1]
+
+
+def windows(lrc: list) -> list:
+    """Trecho de áudio em que cada linha é alinhada: em ordem, sem sobrepor."""
+    result, floor = [], 0.0
+    for line in lrc:
+        start = max(line["start"] - 0.2, floor)
+        end = max(min(line["end"], line["start"] + 12) - 0.2, start + 0.1)
+        result.append({"start": round(start, 3), "end": round(end, 3), "text": line["text"]})
+        floor = result[-1]["end"]
+    return result
+
 
 def _merge(aligned, lrc, texts):
     """Linhas alinhadas utilizáveis, ou None se o alinhamento não presta."""

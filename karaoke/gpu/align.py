@@ -1,4 +1,4 @@
-"""lines.txt + lead.flac -> align.json. Uso: python -m karaoke.gpu.align <pasta> <idioma>"""
+"""candidates.json (letras com tempo) ou lines.txt, + lead.flac -> align.json. Uso: python -m karaoke.gpu.align <pasta> <idioma>"""
 import json
 import sys
 from pathlib import Path
@@ -6,6 +6,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 import stable_whisper
+
+from karaoke.timing import best_fit, shifted, windows
 
 
 def voiced_intervals(path: Path, hop: float = 0.05) -> list:
@@ -27,9 +29,18 @@ def voiced_intervals(path: Path, hop: float = 0.05) -> list:
 
 
 def main(song: Path, language: str):
-    text = (song / "lines.txt").read_text()
+    lead = str(song / "lead.flac")
+    voiced = voiced_intervals(song / "lead.flac")
+    anchors = song / "candidates.json"
     model = stable_whisper.load_model("large-v3-turbo")
-    result = model.align(str(song / "lead.flac"), text, language=language, original_split=True)
+    choice, shift = None, 0.0
+    if anchors.exists():
+        candidates = json.loads(anchors.read_text())
+        choice, shift = best_fit(candidates, voiced)
+        segments = windows(shifted(candidates[choice], shift))
+        result = model.align_words(lead, segments, language=language, regroup=False)  # 1 segmento = 1 linha
+    else:
+        result = model.align(lead, (song / "lines.txt").read_text(), language=language, original_split=True)
     lines = None
     if result is not None:
         lines = [
@@ -45,7 +56,7 @@ def main(song: Path, language: str):
             }
             for s in result.segments
         ]
-    out = {"lines": lines, "voiced": voiced_intervals(song / "lead.flac")}
+    out = {"lines": lines, "voiced": voiced, "choice": choice, "shift": shift}
     (song / "align.json").write_text(json.dumps(out, ensure_ascii=False))
 
 
