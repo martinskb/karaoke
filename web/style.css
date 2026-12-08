@@ -1,0 +1,30 @@
+/* provisório: o design é outra etapa */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #111; color: #eee; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; padding: .3rem .8rem; }
+:focus-visible { outline: 2px solid #ffd54a; outline-offset: 2px; }
+#msg { position: fixed; z-index: 5; right: 1rem; bottom: 1rem; margin: 0; padding: .5rem 1rem; background: #333; }
+#msg:empty { display: none; }
+#library { max-width: 50rem; margin: auto; padding: 1rem; }
+#library ul, #candidates { list-style: none; padding: 0; }
+li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; padding: .4rem 0; border-bottom: 1px solid #333; }
+li > span { flex: 1 1 15rem; }
+#preview iframe { width: 20rem; aspect-ratio: 16/9; border: 0; }
+dialog { width: min(40rem, 90vw); background: #1c1c1c; color: inherit; }
+textarea { width: 100%; }
+#stage { position: relative; display: flex; flex-direction: column; height: 100vh; background: #000; }
+#art { position: absolute; inset: 0; background: center / cover; opacity: .25; }
+#stage > :not(#art) { position: relative; }
+header, footer { display: flex; gap: 1rem; padding: .5rem 1rem; justify-content: space-between; align-items: center; }
+footer { flex-direction: column; }
+footer > div { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; align-items: center; }
+#seek { width: min(30rem, 60vw); }
+#words { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 1rem; }
+#current { font-size: clamp(2rem, 6vw, 5rem); font-weight: 700; line-height: 1.2; margin: 0; }
+#current .sung { color: #ffd54a; }
+#next { font-size: clamp(1.2rem, 3vw, 2.5rem); opacity: .55; }
+#marks { flex: 1; overflow: auto; margin: 0 auto; width: min(50rem, 100%); }
+#marks button { width: 100%; background: none; color: inherit; border: 0; text-align: left; }
+#marks .on button { color: #ffd54a; }

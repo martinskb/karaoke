@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karaokê</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <p id="msg" role="status"></p>
+
+  <main id="library">
+    <h1>Karaokê</h1>
+    <form id="search">
+      <label>Buscar no YouTube <input name="q" required></label>
+      <label>Idioma <select name="language"><option value="pt">Português</option><option value="en">Inglês</option></select></label>
+      <button>Buscar</button>
+    </form>
+    <ul id="results"></ul>
+    <div id="preview"></div>
+    <h2>Minhas músicas</h2>
+    <ul id="songs"></ul>
+  </main>
+
+  <dialog id="lyrics">
+    <h2>Trocar letra</h2>
+    <form id="lyricsSearch">
+      <label>Buscar letra <input name="q"></label>
+      <button>Buscar</button>
+    </form>
+    <ul id="candidates"></ul>
+    <form id="paste">
+      <label>Ou cole a letra <textarea name="plain" rows="8" required></textarea></label>
+      <button>Usar texto colado</button>
+    </form>
+    <label>Idioma <select id="lyricsLanguage"><option value="pt">Português</option><option value="en">Inglês</option></select></label>
+    <form method="dialog"><button>Fechar</button></form>
+  </dialog>
+
+  <section id="stage" hidden>
+    <div id="art"></div>
+    <header>
+      <button id="back">← Voltar</button>
+      <h2 id="songTitle"></h2>
+      <button id="full">Tela cheia</button>
+    </header>
+    <div id="words">
+      <p id="current"></p>
+      <p id="next"></p>
+    </div>
+    <ol id="marks" hidden></ol>
+    <footer>
+      <div>
+        <button id="play">Tocar</button>
+        <input id="seek" type="range" min="0" step="0.1" value="0" aria-label="Posição">
+        <output id="time"></output>
+      </div>
+      <div>
+        <label>Instrumental <input type="range" data-track="instrumental" min="0" max="1" step="0.05" value="1"></label>
+        <label>Backing <input type="range" data-track="backing" min="0" max="1" step="0.05" value="1"></label>
+        <label>Voz original <input type="range" data-track="lead" min="0" max="1" step="0.05" value="0"></label>
+      </div>
+      <div>
+        <button id="earlier">Letra 0,5 s antes</button>
+        <button id="later">Letra 0,5 s depois</button>
+        <button id="mark" aria-pressed="false">Marcar</button>
+        <span id="origin"></span>
+      </div>
+    </footer>
+  </section>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
