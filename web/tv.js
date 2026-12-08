@@ -1,11 +1,13 @@
-// Tela da TV: um áudio só, letra grande e quatro setas.
+// Tela da TV: letra grande e quatro setas.
 import { paletteFrom } from "./palette.js";
 import { cue, fill, leadIn } from "./sync.js";
 import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
 const screen = new URLSearchParams(location.search).get("tela") ?? "";
-const audio = $("#audio");
+// as duas versões tocam juntas, uma muda: ligar a voz guia vira só uma troca de volume
+const players = document.querySelectorAll("audio");
+let [audio, shadow] = players; // audio é o que se ouve e marca o tempo
 const STATES = { fila: "na fila de preparo", baixando: "baixando", separando: "separando vozes", analisando: "ouvindo a melodia", alinhando: "marcando a letra", sem_letra: "sem letra", erro: "deu erro" };
 const WAIT = 10; // s antes de emendar a próxima
 
@@ -134,11 +136,29 @@ function countdown(seconds, then) {
 
 function start() {
   audio.play().catch(() => ($("#paused").hidden = false)); // navegador pode exigir um OK antes do som
+  shadow.play().catch(() => {});
 }
 
-function load(at) {
-  audio.src = `/api/songs/${now.song.id}/audio/${guide ? "guia" : "tv"}?tela=${encodeURIComponent(screen)}`;
-  audio.currentTime = at;
+const pause = () => players.forEach((player) => player.pause());
+
+let fading;
+function load() {
+  clearInterval(fading);
+  for (const player of [audio, shadow]) {
+    const kind = (player === audio) === guide ? "guia" : "tv";
+    player.src = `/api/songs/${now.song.id}/audio/${kind}?tela=${encodeURIComponent(screen)}`;
+    player.volume = player === audio ? 1 : 0;
+    player.playbackRate = 1;
+  }
+}
+
+// o mudo persegue o que toca, mudando um pouco a velocidade, sem ninguém ouvir
+function follow() {
+  if (audio.paused || shadow.paused || audio.volume < 1) return;
+  const behind = audio.currentTime - shadow.currentTime;
+  if (Math.abs(behind) > 0.3) shadow.currentTime = audio.currentTime;
+  const rate = Math.abs(behind) < 0.02 ? 1 : 1 + Math.max(-0.05, Math.min(0.05, Math.round(behind * 100) / 100));
+  if (shadow.playbackRate !== rate) shadow.playbackRate = rate;
 }
 
 async function play(song, item = null, wait = 0) {
@@ -163,7 +183,7 @@ async function play(song, item = null, wait = 0) {
   $("#progress i").style.width = "0";
   paint(song.art);
   showUpNext();
-  load(0);
+  load();
   const seconds = wait || leadIn(turn.timing);
   if (seconds) countdown(seconds, start);
   else start();
@@ -171,8 +191,10 @@ async function play(song, item = null, wait = 0) {
 
 function toHome() {
   stopWaiting();
-  audio.removeAttribute("src");
-  audio.load();
+  for (const player of players) {
+    player.removeAttribute("src");
+    player.load();
+  }
   now = null;
   shown = "";
   $("#stage").hidden = true;
@@ -186,7 +208,7 @@ async function advance(wait) {
   const turn = now;
   const done = turn?.item;
   stopWaiting();
-  audio.pause();
+  pause();
   if (done) await api(`queue/${done}`, "DELETE").catch(() => {});
   queue = queue.filter((entry) => entry.item !== done);
   if (now !== turn) return; // apertaram Voltar enquanto a vez saía da fila
@@ -211,6 +233,7 @@ function draw(index, nextIndex) {
 function tick() {
   requestAnimationFrame(tick);
   if (!now?.timing || !audio.src) return;
+  follow();
   const t = audio.currentTime;
   const { line, next, count } = cue(now.timing, t);
   const key = `${line}:${next}`;
@@ -223,13 +246,15 @@ function tick() {
   $("#progress i").style.width = `${(100 * t) / (audio.duration || 1)}%`;
 }
 
-audio.onended = () => advance(WAIT);
-audio.onplay = () => ($("#paused").hidden = true);
-audio.onerror = () => {
-  if (!now || !audio.getAttribute("src")) return;
-  say("Essa música ainda não tem o áudio da TV. Ligue o computador e espere um pouco.");
-  leaveStage();
-};
+for (const player of players) {
+  player.onended = () => player === audio && advance(WAIT);
+  player.onplay = () => ($("#paused").hidden = true);
+  player.onerror = () => {
+    if (player !== audio || !now || !player.getAttribute("src")) return;
+    say("Essa música ainda não tem o áudio da TV. Ligue o computador e espere um pouco.");
+    leaveStage();
+  };
+}
 
 function toggle() {
   if (waiting) {
@@ -237,16 +262,26 @@ function toggle() {
     return start();
   }
   if (audio.paused) return start();
-  audio.pause();
+  pause();
   $("#paused").hidden = false;
 }
 
 function toggleGuide() {
   guide = !guide;
   localStorage.setItem("guide", guide ? "1" : "0");
-  const playing = !audio.paused;
-  load(audio.currentTime);
-  if (playing) start();
+  [audio, shadow] = [shadow, audio];
+  if (Math.abs(audio.currentTime - shadow.currentTime) > 0.15 || audio.paused) audio.currentTime = shadow.currentTime;
+  audio.playbackRate = 1;
+  if (!shadow.paused) audio.play().catch(() => {});
+  clearInterval(fading);
+  const from = audio.volume;
+  let step = 0;
+  fading = setInterval(() => {
+    step += 1;
+    audio.volume = Math.min(1, from + ((1 - from) * step) / 8);
+    shadow.volume = Math.max(0, 1 - audio.volume);
+    if (step >= 8) clearInterval(fading);
+  }, 25);
   say(guide ? "Voz guia ligada" : "Voz guia desligada");
 }
 
