@@ -60,6 +60,12 @@ def test_guest_is_denied_by_default(env, method, path):
     assert getattr(client(), method)(path).status_code == 403
 
 
+@pytest.mark.parametrize("path", ["/celular.html", "/celular.js", "/celular.css", "/palette.js", "/title.js"])
+def test_the_phone_page_gets_every_file_it_needs(env, path):
+    client, _, _, _ = env
+    assert client().get(path).status_code == 200
+
+
 def test_forwarded_header_does_not_make_a_host(env):
     client, _, _, _ = env
     assert client().get("/api/songs", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403

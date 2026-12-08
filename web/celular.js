@@ -1,3 +1,6 @@
+import { paletteFrom } from "./palette.js";
+import { shortTitle } from "./title.js";
+
 const $ = (selector) => document.querySelector(selector);
 const STATES = {
   fila: "esperando para preparar", baixando: "baixando", separando: "separando a voz", analisando: "lendo a melodia",
@@ -62,7 +65,7 @@ $("#search").onsubmit = async (event) => {
     found = await api(`search?q=${encodeURIComponent(q)}`);
   } finally {
     $("#results").replaceChildren(...found.map((video) => {
-      const add = el("button", { type: "button" }, "Entrar na fila");
+      const add = el("button", { type: "button" }, "pedir");
       add.onclick = async () => {
         add.disabled = true;
         try {
@@ -75,10 +78,22 @@ $("#search").onsubmit = async (event) => {
         }
       };
       return el("li", {}, el("img", { className: "thumb", alt: "", src: `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg` }),
-        el("span", {}, video.title, el("small", {}, video.channel)), add);
+        el("span", {}, el("b", {}, video.title), el("small", {}, video.channel)), add);
     }));
   }
 };
+
+// a capa de quem está na vez pinta a página
+let painted;
+async function paint(art) {
+  if (art === painted) return;
+  painted = art;
+  $("#art").style.backgroundImage = art ? `url(${JSON.stringify(art)})` : "";
+  const found = art && (await paletteFrom(art));
+  if (art !== painted || !found) return;
+  document.documentElement.style.setProperty("--accent", found.accent);
+  document.documentElement.style.setProperty("--hue", found.accent.match(/\d+/)[0]);
+}
 
 let shown = "";
 async function refresh() {
@@ -87,13 +102,13 @@ async function refresh() {
   const next = JSON.stringify(queue);
   if (next === shown) return;
   shown = next;
-  $("#queue").replaceChildren(...queue.map((entry) => {
+  paint(queue[0]?.art);
+  $("#queue").replaceChildren(...queue.map((entry, index) => {
     const who = entry.mine ? "você" : entry.name;
-    const row = el("li", {});
-    if (entry.art) row.append(el("img", { src: entry.art, alt: "" }));
-    row.append(el("span", {}, entry.title, el("small", {}, `${who}, ${STATES[entry.state] ?? entry.state}`)));
+    const row = el("li", {}, el("i", {}, String(index + 1)),
+      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who}, ${STATES[entry.state] ?? entry.state}`)));
     if (entry.mine) {
-      const out = el("button", { type: "button", className: "quiet" }, "Tirar");
+      const out = el("button", { type: "button", className: "quiet" }, "tirar");
       out.onclick = () => api(`queue/${entry.item}`, "DELETE").then(refresh);
       row.append(out);
     }

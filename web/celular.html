@@ -2,35 +2,37 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e0c0b">
   <title>Karaokê: fila</title>
   <link rel="stylesheet" href="celular.css">
 </head>
 <body>
+  <div id="art" aria-hidden="true"></div>
   <p id="msg" role="status"></p>
   <form id="who">
     <h1>Como te chamam?</h1>
     <label class="hidden" for="name">Seu nome</label>
-    <input id="name" name="name" maxlength="30" required autocomplete="nickname">
-    <button>Entrar</button>
+    <input id="name" name="name" maxlength="30" required autocomplete="nickname" placeholder="Seu nome">
+    <button class="fill">Entrar</button>
   </form>
   <main id="room" hidden>
     <header>
       <h1 id="hello"></h1>
-      <button id="rename" class="quiet">Trocar nome</button>
+      <button id="rename" class="quiet">trocar nome</button>
     </header>
-    <form id="search">
-      <input name="q" required placeholder="Nome da música ou link" aria-label="Que música você quer?">
+    <form id="search" role="search">
+      <input name="q" required placeholder="Que música?" aria-label="Nome da música ou link do YouTube" enterkeyhint="search">
       <fieldset class="lang">
-          <legend>Idioma da letra</legend>
-          <label><input type="radio" name="language" value="pt" checked> Português</label>
-          <label><input type="radio" name="language" value="en"> Inglês</label>
-          <label><input type="radio" name="language" value="ja"> Japonês</label>
-        </fieldset>
-      <button>Buscar</button>
+        <legend class="hidden">Idioma da letra</legend>
+        <label><input type="radio" name="language" value="pt" checked> português</label>
+        <label><input type="radio" name="language" value="en"> inglês</label>
+        <label><input type="radio" name="language" value="ja"> japonês</label>
+      </fieldset>
+      <button class="fill">Buscar</button>
     </form>
     <ul id="results"></ul>
-    <h2>Fila</h2>
+    <h2>A seguir</h2>
     <ol id="queue"></ol>
   </main>
   <script type="module" src="celular.js"></script>

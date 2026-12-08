@@ -6,8 +6,10 @@ import { createPlayer } from "./player.js";
 import { createScore, distance } from "./score.js";
 import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
 import { activeAt, cue, fill, leadIn, shiftFrom } from "./sync.js";
+import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
+const DEFAULT_COLORS = { accent: "hsl(45 100% 65%)", accent2: "hsl(330 95% 72%)" };
 const STATES = {
   fila: "Esperando o computador preparar", baixando: "Baixando", separando: "Separando a voz", alinhando: "Sincronizando a letra", analisando: "Lendo a melodia",
   sem_letra: "Sem letra", pronta: "Pronta", erro: "Erro",
@@ -66,21 +68,178 @@ async function api(path, method = "GET", body) {
 
 // ---------- biblioteca ----------
 
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ytThumb = (id) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+const IDLE = ["pronta", "sem_letra", "erro"];
+
+let songs = [];
+let chosen = null; // id da música em destaque
+let shownNow = "";
+let shownArt = "";
+
+const statusOf = (song) => (song.error ? `Erro: ${song.error}` : STATES[song.state]);
+const picked = () => songs.find((s) => s.id === chosen);
+
+function songRow(song, index) {
+  const side = song.state === "pronta" ? artistName(song.channel) : statusOf(song);
+  const row = el("button", { type: "button", className: "row-song" },
+    el("span", {}, String(index + 1)), el("b", {}, shortTitle(song.title, song.channel)), el("span", {}, side));
+  row.dataset.id = song.id;
+  row.onclick = () => select(song.id);
+  return el("li", {}, row);
+}
+
+function showSongs(next) {
+  songs = next.toReversed(); // mais nova primeiro
+  if (!picked()) chosen = songs[0]?.id ?? null;
+  const focused = document.activeElement?.dataset.id;
+  $("#songs").replaceChildren(...songs.map(songRow));
+  if (!songs.length) $("#songs").replaceChildren(el("li", { className: "hint" }, "Nenhuma música ainda. Procure a primeira acima."));
+  if (focused) $(`#songs [data-id="${CSS.escape(focused)}"]`)?.focus();
+  filterSongs();
+  showNow();
+}
+
+function select(id) {
+  chosen = id;
+  showNow();
+}
+
+function showNow() {
+  const song = picked();
+  for (const row of document.querySelectorAll("#songs [data-id]")) row.setAttribute("aria-pressed", row.dataset.id === chosen);
+  const next = JSON.stringify(song ?? null);
+  if (next === shownNow) return; // não rouba o foco dos botões
+  const moved = !shownNow.includes(`"id":"${chosen}"`);
+  shownNow = next;
+  const name = song ? shortTitle(song.title, song.channel) : "O que vamos cantar?";
+  $("#nowTitle").textContent = name;
+  $("#nowTitle").classList.toggle("long", name.length > 22);
+  $("#nowBy").textContent = song
+    ? [artistName(song.channel), song.duration && minutes(song.duration), song.state !== "pronta" && statusOf(song)].filter(Boolean).join(", ")
+    : "Procure uma música ao lado.";
+  $("#acts").replaceChildren(...(song ? actionsFor(song) : []));
+  if (moved && !calm) $("#nowTitle").animate([{ opacity: 0, translate: "0 .35em" }, { opacity: 1, translate: "0 0" }], { duration: 500, easing: "cubic-bezier(.22,1,.36,1)" });
+  paint(song);
+}
+
+// a capa da música em destaque pinta a tela, como no player
+async function paint(song) {
+  const art = song ? song.art || ytThumb(song.id) : "";
+  if (art === shownArt) return;
+  shownArt = art;
+  const found = (art && (await paletteFrom(art))) || DEFAULT_COLORS;
+  if (art !== shownArt) return;
+  const hue = found.accent.match(/\d+/)[0];
+  $("#library").style.setProperty("--accent", found.accent);
+  document.documentElement.style.setProperty("--hue", hue); // as janelas (letra) seguem a mesma cor
+  const layer = el("div", {}, el("i", { className: "tint" }), el("i", { className: "art" }));
+  layer.firstChild.style.setProperty("--hue", hue);
+  if (art) layer.lastChild.style.backgroundImage = `url(${JSON.stringify(art.replace("600x600bb", "1200x1200bb"))})`;
+  const clear = () => { while (layer.previousSibling) layer.previousSibling.remove(); };
+  layer.onanimationend = clear;
+  $("#wash").append(layer);
+  if (calm) clear();
+}
+
+function actionsFor(song) {
+  const quiet = (label, action) => Object.assign(button(label, action), { className: "quiet" });
+  const actions = [];
+  if (song.state === "pronta") actions.push(Object.assign(button("Cantar", () => sing(song)), { className: "fill" }));
+  actions.push(quiet("pôr na fila", () => enqueue(song)));
+  if (song.state === "erro") actions.push(quiet("tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
+  if (IDLE.includes(song.state)) {
+    actions.push(quiet("letra", () => openLyrics(song)), quiet("renomear", async () => {
+      const title = prompt("Nome da música", song.title)?.trim();
+      if (!title) return;
+      await api(`songs/${song.id}/title`, "PUT", { title });
+      await refresh();
+    }), quiet("apagar", async () => {
+      if (!confirm(`Apagar "${song.title}"?`)) return;
+      await api(`songs/${song.id}`, "DELETE");
+      await refresh();
+    }));
+  }
+  return actions;
+}
+
+async function enqueue(song) {
+  await api("queue", "POST", { song_id: song.id, name: singer(), language: song.language });
+  await refreshQueue();
+  fly($("#queue li:last-child b"));
+}
+
+// o nome voa até a fila: mostra para onde a música foi
+function fly(target) {
+  const source = $("#nowTitle");
+  if (calm || !target) return;
+  target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const from = source.getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  const size = parseFloat(getComputedStyle(source).fontSize);
+  const ghost = el("div", { className: "fly", ariaHidden: "true" }, source.textContent);
+  Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, fontSize: `${size}px` });
+  $("#library").append(ghost);
+  ghost.animate([{ transform: "none" }, { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.height / size / 1.4})`, opacity: 0.5 }],
+    { duration: 700, easing: "cubic-bezier(.6,0,.2,1)" }).onfinish = () => ghost.remove();
+}
+
+let shown = "";
+async function refresh() {
+  const list = await api("songs");
+  const next = JSON.stringify(list);
+  if (next === shown) return; // não rouba o foco do teclado à toa
+  shown = next;
+  localStorage.setItem("songs", next);
+  showSongs(list);
+}
+
+// ---------- busca: primeiro a coleção, Enter vai ao YouTube ----------
+
+function filterSongs() {
+  const text = $("#find").value.trim().toLowerCase();
+  for (const row of document.querySelectorAll("#songs [data-id]")) {
+    const song = songs.find((s) => s.id === row.dataset.id);
+    row.parentElement.hidden = !`${song.title} ${song.channel}`.toLowerCase().includes(text);
+  }
+  $("#youtube").hidden = !text || !$("#online").hidden;
+}
+
+function closeSearch() {
+  $("#online").hidden = true;
+  $("#songs").hidden = false;
+  $("#preview").replaceChildren();
+  $("#find").value = "";
+  filterSongs();
+}
+
+$("#find").oninput = () => {
+  $("#online").hidden = true;
+  $("#songs").hidden = false;
+  $("#preview").replaceChildren();
+  filterSongs();
+};
+$("#find").onkeydown = (event) => event.key === "Escape" && closeSearch();
+$("#closeSearch").onclick = closeSearch;
+
 $("#search").onsubmit = async (event) => {
   event.preventDefault();
-  const { q, language } = Object.fromEntries(new FormData(event.target));
+  const q = $("#find").value.trim();
+  $("#songs").hidden = true;
+  $("#youtube").hidden = true;
+  $("#online").hidden = false;
   $("#results").replaceChildren(...skeleton(4));
   $("#preview").replaceChildren();
   let found = [];
   try {
     found = await api(`search?q=${encodeURIComponent(q)}`);
   } finally {
-    $("#results").replaceChildren(...found.map((video) => resultRow(video, language)));
-    if (!found.length) $("#results").replaceChildren(el("li", {}, "Nada encontrado."));
+    $("#results").replaceChildren(...found.map(resultRow));
+    if (!found.length) $("#results").replaceChildren(el("li", { className: "hint" }, "Nada encontrado."));
   }
 };
 
-function resultRow(video, language) {
+function resultRow(video) {
   const preview = () => {
     const middle = Math.floor(video.duration / 2);
     $("#preview").replaceChildren(el("iframe", {
@@ -89,60 +248,35 @@ function resultRow(video, language) {
       referrerPolicy: "strict-origin-when-cross-origin", // o player do YouTube exige
       src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?autoplay=1&start=${middle}&end=${middle + 5}`,
     }));
+    $("#preview").scrollIntoView({ block: "nearest" });
   };
   const add = async () => {
-    await api("songs", "POST", { ...video, language });
-    $("#results").replaceChildren();
-    $("#preview").replaceChildren();
+    await api("songs", "POST", { ...video, language: $("#online [name=language]:checked").value });
+    closeSearch();
+    chosen = video.id;
+    shown = "";
     await refresh();
   };
-  return el("li", {}, el("img", { className: "thumb", alt: "", src: `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg` }),
-    el("span", {}, video.title, el("small", {}, `${video.channel}, ${minutes(video.duration)}`)),
-    button("Prévia", preview), button("Adicionar", add));
+  return el("li", {}, el("img", { className: "thumb", alt: "", src: ytThumb(video.id) }),
+    el("span", {}, el("b", {}, video.title), el("small", {}, `${video.channel}, ${minutes(video.duration)}`)),
+    el("span", { className: "choose" }, button("prévia", preview), button("adicionar", add)));
 }
 
-let shown = "";
-async function refresh() {
-  const songs = await api("songs");
-  const next = JSON.stringify(songs);
-  if (next === shown) return; // não rouba o foco do teclado à toa
-  shown = next;
-  localStorage.setItem("songs", next);
-  showSongs(songs);
-}
-
-function showSongs(songs) {
-  $("#songs").replaceChildren(...songs.toReversed().map(songRow));
-  if (!songs.length) $("#songs").replaceChildren(el("li", {}, "Nenhuma ainda. Busque a primeira acima."));
-}
-
-const cover = (art) => (art ? el("img", { src: art, alt: "" }) : el("i", { className: "cover" }));
-
-function songRow(song) {
-  const status = song.error ? `Erro: ${song.error}` : STATES[song.state];
-  const actions = el("div", { className: "actions" });
-  const row = el("li", {}, cover(song.art), el("span", {}, song.title, el("small", {}, status)), actions);
-  const idle = ["pronta", "sem_letra", "erro"].includes(song.state);
-  if (song.state === "pronta") actions.append(button("Cantar", () => sing(song)));
-  actions.append(button("Pôr na fila", async () => {
-    await api("queue", "POST", { song_id: song.id, name: singer(), language: song.language });
-    await refreshQueue();
-  }));
-  if (song.state === "erro") actions.append(button("Tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
-  if (idle) {
-    actions.append(button("Trocar letra", () => openLyrics(song)), button("Renomear", async () => {
-      const title = prompt("Nome da música", song.title)?.trim();
-      if (!title) return;
-      await api(`songs/${song.id}/title`, "PUT", { title });
-      await refresh();
-    }), button("Apagar", async () => {
-      if (!confirm(`Apagar "${song.title}"?`)) return;
-      await api(`songs/${song.id}`, "DELETE");
-      await refresh();
-    }));
+addEventListener("keydown", (event) => {
+  if (player || event.target.closest("input, textarea, select") || document.querySelector("dialog[open]")) return;
+  if (event.key === "/") {
+    event.preventDefault();
+    return $("#find").focus();
   }
-  return row;
-}
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step || !songs.length) return;
+  event.preventDefault();
+  const rows = [...document.querySelectorAll("#songs li:not([hidden]) [data-id]")];
+  if (!rows.length) return;
+  const row = rows[(rows.findIndex((r) => r.dataset.id === chosen) + step + rows.length) % rows.length];
+  select(row.dataset.id);
+  row.focus();
+});
 
 // ---------- fila ----------
 
@@ -158,14 +292,17 @@ async function refreshQueue() {
   const next = JSON.stringify(queue);
   if (next === shownQueue) return;
   shownQueue = next;
-  $("#queue").replaceChildren(...queue.map((entry) => {
+  $("#queue").replaceChildren(...queue.map((entry, index) => {
     const ready = entry.state === "pronta";
-    const row = el("li", {}, el("span", {}, entry.name, el("small", {}, ready ? entry.title : `${entry.title}, ${STATES[entry.state].toLowerCase()}`)));
-    if (ready) row.append(button("Começar", () => start(entry)));
-    row.append(button("Tirar", () => api(`queue/${entry.item}`, "DELETE").then(refreshQueue)));
+    const row = el("li", {}, el("i", {}, String(index + 1)),
+      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, ready ? entry.name : `${entry.name}, ${STATES[entry.state].toLowerCase()}`)));
+    if (ready) row.append(button("começar", () => start(entry)));
+    const out = button("✕", () => api(`queue/${entry.item}`, "DELETE").then(refreshQueue));
+    out.ariaLabel = `Tirar ${entry.title} da fila`;
+    row.append(out);
     return row;
   }));
-  if (!queue.length) $("#queue").replaceChildren(el("li", { className: "empty" }, "Ninguém na fila."));
+  if (!queue.length) $("#queue").replaceChildren(el("li", { className: "hint" }, "Ninguém na fila."));
 }
 
 async function start(entry) {
@@ -195,7 +332,7 @@ let room = null;
 
 function showRoom(next) {
   room = next;
-  $("#invite").hidden = !room;
+  $("#phone").hidden = !room;
   if (!room) return;
   $("#qr").parentElement.hidden = !room.open;
   if (room.open) {
@@ -203,6 +340,7 @@ function showRoom(next) {
     const until = new Date(room.until * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     $("#qrNote").textContent = `Aponte a câmera, no mesmo Wi-Fi. Vale até ${until}.`;
   }
+  if (!room.open) $("#qrNote").textContent = "";
   $("#qrToggle").textContent = room.open ? "Desligar QR code" : "Gerar QR code";
 }
 $("#qrToggle").onclick = () => api("room", room.open ? "DELETE" : "POST").then(showRoom);
@@ -291,13 +429,27 @@ async function sing(song, item = null) {
   for (const slider of document.querySelectorAll("[data-track]")) player.setVolume(slider.dataset.track, +slider.value);
   setMarking(false);
   drawMarks();
-  $("#library").hidden = true;
-  $("#stage").hidden = false;
-  applyAids();
-  showUpNext();
-  wake();
-  $("#play").focus();
-  tick();
+  enterStage();
+}
+
+// o nome em destaque desliza até o título do player
+function enterStage() {
+  const swap = () => {
+    $("#nowTitle").style.viewTransitionName = "";
+    $("#library").hidden = true;
+    $("#stage").hidden = false;
+    applyAids();
+    showUpNext();
+    wake();
+    $("#play").focus();
+    tick();
+  };
+  if (!document.startViewTransition || calm || $("#library").hidden) return swap();
+  $("#nowTitle").style.viewTransitionName = "titulo";
+  document.startViewTransition(() => {
+    swap();
+    $("#songTitle").style.viewTransitionName = "titulo";
+  }).finished.finally(() => ($("#songTitle").style.viewTransitionName = ""));
 }
 
 function leave() {
@@ -405,7 +557,6 @@ function scoreLine(index) {
   showScore();
 }
 
-const DEFAULT_COLORS = { accent: "hsl(45 100% 65%)", accent2: "hsl(330 95% 72%)" };
 
 function setColors(found) {
   colors = found ?? DEFAULT_COLORS;
@@ -582,7 +733,7 @@ for (const type of ["pointermove", "pointerdown", "keydown"]) addEventListener(t
 // mostra na hora o que já era conhecido e atualiza por trás
 const cached = JSON.parse(localStorage.getItem("songs") ?? "null");
 if (cached) showSongs(cached);
-else $("#songs").replaceChildren(...skeleton(3));
+else $("#songs").replaceChildren(...skeleton(5));
 refresh();
 refreshQueue();
 setInterval(() => {

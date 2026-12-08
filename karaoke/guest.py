@@ -16,7 +16,7 @@ from karaoke.queue import Full
 
 # tudo que não está aqui é negado ao convidado
 GUEST_ROUTES = [
-    ("GET", r"/celular\.(html|js|css)"),
+    ("GET", r"/(celular\.(html|js|css)|palette\.js|title\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
     ("GET", r"/api/(search|queue)"),
     ("POST", r"/api/queue"),

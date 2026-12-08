@@ -5,40 +5,60 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Karaokê</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="home.css">
 </head>
 <body>
   <p id="msg" role="status"></p>
 
   <main id="library">
-    <section id="songsSide">
-      <h1>O que vamos cantar?</h1>
-      <form id="search">
-        <input name="q" required placeholder="Música, artista ou link do YouTube" aria-label="Buscar no YouTube">
-        <fieldset class="lang">
-          <legend>Idioma da letra</legend>
-          <label><input type="radio" name="language" value="pt" checked> Português</label>
-          <label><input type="radio" name="language" value="en"> Inglês</label>
-          <label><input type="radio" name="language" value="ja"> Japonês</label>
-        </fieldset>
-        <button class="solid">Buscar</button>
-      </form>
-      <ul id="results"></ul>
-      <div id="preview"></div>
-      <h2>Suas músicas</h2>
-      <ul id="songs"></ul>
+    <div id="wash" aria-hidden="true"></div>
+
+    <section id="now">
+      <div aria-live="polite"><h1 id="nowTitle">O que vamos cantar?</h1><p id="nowBy"></p></div>
+      <div id="acts"></div>
     </section>
-    <aside>
-      <h2>Fila</h2>
-      <label class="who">Quem pede pelo computador <input id="singer" maxlength="30"></label>
-      <ol id="queue"></ol>
-      <section id="invite" hidden>
-        <figure>
-          <img id="qr" alt="QR code para entrar na fila">
-          <figcaption id="qrNote"></figcaption>
-        </figure>
-        <button id="qrToggle" type="button"></button>
-      </section>
-    </aside>
+
+    <section id="side">
+      <div class="top">
+        <form id="search" role="search">
+          <input id="find" name="q" required autocomplete="off" placeholder="Procurar música" aria-label="Procurar na sua coleção; Enter procura no YouTube">
+        </form>
+        <button type="button" id="phone" class="quiet" popovertarget="invite" hidden>pelo celular</button>
+      </div>
+      <div id="middle">
+        <ul id="songs"></ul>
+        <button id="youtube" class="fill" form="search" hidden>Procurar no YouTube</button>
+        <div id="online" hidden>
+          <div class="options">
+            <fieldset class="lang">
+              <legend>Idioma da letra</legend>
+              <label><input type="radio" name="language" value="pt" checked> português</label>
+              <label><input type="radio" name="language" value="en"> inglês</label>
+              <label><input type="radio" name="language" value="ja"> japonês</label>
+            </fieldset>
+            <button type="button" id="closeSearch" class="quiet">voltar à coleção</button>
+          </div>
+          <div id="preview"></div>
+          <ul id="results"></ul>
+        </div>
+      </div>
+      <div id="line">
+        <div class="head">
+          <h2>A seguir</h2>
+          <label>quem pede aqui <input id="singer" maxlength="30" placeholder="Anfitrião"></label>
+        </div>
+        <ol id="queue"></ol>
+      </div>
+    </section>
+
+    <div id="invite" popover>
+      <strong>Peça sua música pelo celular</strong>
+      <figure>
+        <img id="qr" alt="QR code para entrar na fila">
+        <figcaption id="qrNote"></figcaption>
+      </figure>
+      <button id="qrToggle" type="button"></button>
+    </div>
   </main>
 
   <dialog id="lyrics">
