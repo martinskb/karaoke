@@ -1,18 +1,23 @@
 from statistics import mean, median
 
 
-def _aligned_ok(aligned, lrc, texts) -> bool:
+def _merge(aligned, lrc, texts):
+    """Linhas alinhadas utilizáveis, ou None se o alinhamento não presta."""
     if not aligned or len(aligned) != len(texts):
-        return False
+        return None
     probs = [w["probability"] for line in aligned for w in line["words"]]
     if not probs or mean(probs) < 0.4:
-        return False
-    if lrc and len(lrc) == len(aligned):
-        # um deslocamento constante (introdução do clipe) não conta como erro
-        diffs = [a["start"] - b["start"] for a, b in zip(aligned, lrc)]
-        shift = median(diffs)
-        return mean(abs(d - shift) for d in diffs) <= 2.0
-    return True
+        return None
+    if not lrc or len(lrc) != len(aligned):
+        return aligned
+    # um deslocamento constante (introdução do clipe) não conta como erro
+    shift = median(a["start"] - b["start"] for a, b in zip(aligned, lrc))
+    good = [abs(a["start"] - b["start"] - shift) <= 1.5 and a["end"] - a["start"] >= 0.3 for a, b in zip(aligned, lrc)]
+    if sum(good) < 0.7 * len(good):
+        return None
+    # linha perdida (refrão repetido, solo) usa o tempo do LRCLIB
+    return [a if ok else b | {"start": b["start"] + shift, "end": b["end"] + shift, "words": []}
+            for a, b, ok in zip(aligned, lrc, good)]
 
 
 def spread(texts: list, voiced: list) -> list:
@@ -36,8 +41,8 @@ def spread(texts: list, voiced: list) -> list:
 
 
 def choose(aligned, lrc, texts: list, voiced: list) -> dict:
-    if _aligned_ok(aligned, lrc, texts):
-        source, lines = "palavra", aligned
+    if merged := _merge(aligned, lrc, texts):
+        source, lines = "palavra", merged
     elif lrc:
         source, lines = "linha", lrc
     else:
