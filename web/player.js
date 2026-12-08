@@ -51,6 +51,7 @@ export async function createPlayer(id) {
   }
 
   return {
+    context: ctx,
     duration,
     play,
     pause,
