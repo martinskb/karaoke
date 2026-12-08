@@ -78,3 +78,19 @@ def test_new_lyrics_are_saved_and_requeued(env):
     assert client.put(f"/api/songs/{ID}/lyrics", json=body).status_code == 200
     assert (lib.get(ID)["lyrics"]["plain"], lib.get(ID)["language"], jobs.added) == ("um\ndois", "en", [ID, ID])
     assert client.put(f"/api/songs/{ID}/lyrics", json=body | {"plain": "  "}).status_code == 422
+
+
+def test_new_lyrics_drop_old_timing_so_it_realigns(env):
+    client, lib, _ = env
+    client.post("/api/songs", json=SONG)
+    lib.write_timing(ID, {"offset": 1.0})
+    client.put(f"/api/songs/{ID}/lyrics", json={"synced": None, "plain": "um", "name": "x", "language": "pt"})
+    assert lib.read_timing(ID) is None
+
+
+def test_melody_404_then_200(env):
+    client, lib, _ = env
+    client.post("/api/songs", json=SONG)
+    assert client.get(f"/api/songs/{ID}/melody").status_code == 404
+    (lib.dir(ID) / "melody.json").write_text('{"hop": 0.02, "midi": [null, 60]}')
+    assert client.get(f"/api/songs/{ID}/melody").json()["midi"] == [None, 60]

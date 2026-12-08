@@ -114,6 +114,7 @@ def create_app(library, jobs) -> FastAPI:
         if jobs.busy(id):
             raise HTTPException(409, "ainda processando")
         library.update(id, lyrics=new.model_dump(exclude={"language"}), language=new.language)
+        (library.dir(id) / "timing.json").unlink(missing_ok=True)
         jobs.add(id)
 
     @app.get("/api/songs/{id}/timing")
@@ -127,6 +128,14 @@ def create_app(library, jobs) -> FastAPI:
     def set_timing(id: str, timing: Timing):
         song(id)
         library.write_timing(id, timing.model_dump())
+
+    @app.get("/api/songs/{id}/melody")
+    def melody(id: str):
+        song(id)
+        path = library.dir(id) / "melody.json"
+        if not path.exists():
+            raise HTTPException(404, "melodia ainda não existe")
+        return FileResponse(path, media_type="application/json")
 
     @app.get("/api/songs/{id}/audio/{track}")
     def audio(id: str, track: Literal["instrumental", "lead", "backing"]):

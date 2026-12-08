@@ -3,7 +3,7 @@ import { activeAt, fill, shiftFrom } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
 const STATES = {
-  fila: "Na fila", baixando: "Baixando", separando: "Separando a voz", alinhando: "Sincronizando a letra",
+  fila: "Na fila", baixando: "Baixando", separando: "Separando a voz", alinhando: "Sincronizando a letra", analisando: "Lendo a melodia",
   sem_letra: "Sem letra", pronta: "Pronta", erro: "Erro",
 };
 const ORIGINS = {

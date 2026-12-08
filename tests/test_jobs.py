@@ -28,6 +28,8 @@ def env(tmp_path, monkeypatch):
         if step == "separate":
             for name in ("instrumental", "lead", "backing"):
                 (song / f"{name}.flac").write_text("x")
+        elif step == "pitch":
+            (song / "melody.json").write_text("{}")
         else:
             (song / "align.json").write_text(json.dumps({"lines": None, "voiced": []}))
 
@@ -44,7 +46,7 @@ def test_full_run(env):
     lib, jobs, calls, _ = env
     jobs.process(ID)
     meta = lib.get(ID)
-    assert (meta["state"], meta["art"], calls) == ("pronta", "art-url", ["separate", "align"])
+    assert (meta["state"], meta["art"], calls) == ("pronta", "art-url", ["separate", "pitch", "align"])
     assert lib.read_timing(ID)["source"] == "linha"
 
 
@@ -73,6 +75,7 @@ def test_gpu_failure_sets_erro(env):
 def test_start_requeues_interrupted(env):
     lib, jobs, _, mp = env
     lib.create(dict(lib.get(ID), id="b" * 11, state="pronta"))
+    (lib.dir("b" * 11) / "melody.json").write_text("{}")
     lib.update(ID, state="separando")
     mp.setattr(jobs_mod.threading.Thread, "start", lambda self: None)
     jobs.start()
@@ -124,3 +127,18 @@ def test_keeps_the_candidate_that_fit_the_voice(env):
     jobs.process(ID)
     assert lib.get(ID)["lyrics"]["name"] == "certa"
     assert lib.read_timing(ID)["lines"][0]["start"] == 7.0
+
+
+def test_backfill_keeps_adjusted_timing(env):
+    lib, jobs, calls, mp = env
+    for name in ("instrumental.flac", "lead.flac", "backing.flac", "source.webm"):
+        (lib.dir(ID) / name).write_text("x")
+    lib.update(ID, state="pronta", lyrics=LYRICS)
+    lib.write_timing(ID, {"source": "palavra", "offset": 2.5, "lines": []})
+    mp.setattr(jobs_mod.threading.Thread, "start", lambda self: None)
+    jobs.start()
+    assert jobs.busy(ID)
+    jobs.process(ID)
+    assert calls == ["pitch"]
+    assert lib.read_timing(ID)["offset"] == 2.5
+    assert lib.get(ID)["state"] == "pronta"

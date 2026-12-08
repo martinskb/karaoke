@@ -34,7 +34,8 @@ class Jobs:
 
     def start(self):
         for meta in self.library.list():
-            if meta["state"] not in DONE:
+            no_melody = meta["state"] == "pronta" and not (self.library.dir(meta["id"]) / "melody.json").exists()
+            if meta["state"] not in DONE or no_melody:
                 self.add(meta["id"])
         threading.Thread(target=self._loop, daemon=True).start()
 
@@ -61,6 +62,9 @@ class Jobs:
             if not all((song / f"{n}.flac").exists() for n in ("instrumental", "lead", "backing")):
                 lib.update(id, state="separando")
                 self._gpu("separate", song)
+            if not (song / "melody.json").exists():
+                lib.update(id, state="analisando")
+                self._gpu("pitch", song)
 
             query = lyrics.search_query(meta["title"], meta.get("channel", ""))
             if not meta.get("art"):
@@ -69,19 +73,21 @@ class Jobs:
                 except Exception:
                     pass  # capa é enfeite
 
-            options = [meta["lyrics"]] if meta.get("lyrics") else []
-            if not options:
-                try:
-                    options = lyrics.close_matches(lyrics.search_lyrics(query), meta["duration"])
-                except Exception:
-                    options = []  # site fora do ar: o usuário escolhe depois
+            # sincronia já feita (e talvez ajustada à mão) não é refeita
+            if not lib.read_timing(id):
+                options = [meta["lyrics"]] if meta.get("lyrics") else []
                 if not options:
-                    lib.update(id, state="sem_letra")
-                    return
+                    try:
+                        options = lyrics.close_matches(lyrics.search_lyrics(query), meta["duration"])
+                    except Exception:
+                        options = []  # site fora do ar: o usuário escolhe depois
+                    if not options:
+                        lib.update(id, state="sem_letra")
+                        return
 
-            lib.update(id, state="alinhando")
-            found = self._align(id, options, meta["language"])
-            lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
+                lib.update(id, state="alinhando")
+                found = self._align(id, options, meta["language"])
+                lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
             lib.update(id, state="pronta", error=None)
         except Exception as e:
             detail = (getattr(e, "stderr", None) or str(e)).strip().splitlines()
