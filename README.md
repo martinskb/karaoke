@@ -36,3 +36,15 @@ sudo ufw allow from 192.168.3.0/24 to any port 8000 proto tcp
 ```
 
 Use só em rede de confiança: o tráfego é HTTP, sem criptografia.
+
+Dividido em dois (ponte guarda e entrega; computador prepara), para a futura instalação no Umbrel:
+
+```bash
+uv run python -m karaoke --ponte --porta 8100 --dados /tmp/ponte
+```
+
+```bash
+uv run python -m karaoke --computador http://127.0.0.1:8100
+```
+
+A ponte cria o arquivo `chave` na pasta de dados dela; copie para `data-computador/chave`.

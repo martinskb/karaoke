@@ -1,13 +1,18 @@
 import argparse
+import os
+import secrets
 import socket
+import threading
 from pathlib import Path
 
+import httpx
 import uvicorn
 
 from karaoke.app import create_app
-from karaoke.jobs import Jobs
 from karaoke.library import Library
 from karaoke.queue import Queue
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def lan_ip() -> str:
@@ -16,16 +21,56 @@ def lan_ip() -> str:
         return s.getsockname()[0]
 
 
+def read_key(folder: Path, create: bool) -> str:
+    if key := os.environ.get("KARAOKE_CHAVE"):
+        return key
+    path = folder / "chave"
+    if not path.exists():
+        if not create:
+            raise SystemExit(f"Falta a chave da ponte: copie para {path} ou defina KARAOKE_CHAVE.")
+        folder.mkdir(parents=True, exist_ok=True)
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+            file.write(secrets.token_urlsafe(32))
+    return path.read_text().strip()
+
+
 parser = argparse.ArgumentParser(prog="karaoke")
-parser.add_argument("--rede", action="store_true", help="deixa celulares do mesmo Wi-Fi entrarem na fila")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--rede", action="store_true", help="deixa celulares do mesmo Wi-Fi entrarem na fila")
+mode.add_argument("--ponte", action="store_true", help="só guarda e entrega; o computador prepara")
+mode.add_argument("--computador", metavar="URL", help="prepara as músicas da ponte e abre a tela aqui")
+parser.add_argument("--dados", type=Path, help="pasta dos dados")
+parser.add_argument("--endereco", help="IP pelo qual os celulares chegam à ponte")
+parser.add_argument("--porta", type=int, default=8000)
 args = parser.parse_args()
 
-data = Path(__file__).resolve().parents[1] / "data"
-library = Library(data / "songs")
-jobs = Jobs(library)
-jobs.start()
-lan = {"ip": lan_ip(), "port": 8000} if args.rede else None
-if lan:
-    print(f"Celulares na rede: abra o app no PC e leia o QR code ({lan['ip']})")
-uvicorn.run(create_app(library, jobs, Queue(data / "queue.json"), lan=lan),
-            host="0.0.0.0" if lan else "127.0.0.1", port=8000, proxy_headers=False)
+if args.computador:
+    from karaoke import worker
+    from karaoke.jobs import Jobs
+    from karaoke.proxy import create_proxy
+
+    data = args.dados or ROOT / "data-computador"
+    key = read_key(data, create=False)
+    library = Library(data / "songs")
+    client = httpx.Client(base_url=args.computador, headers={"Authorization": f"Bearer {key}"}, timeout=120)
+    threading.Thread(target=worker.run, args=(client, library, Jobs(library)), daemon=True).start()
+    uvicorn.run(create_proxy(args.computador, key), host="127.0.0.1", port=args.porta)
+else:
+    data = args.dados or ROOT / "data"
+    library = Library(data / "songs")
+    key = None
+    if args.ponte:
+        from karaoke.bridge import Dispatch
+
+        key, jobs = read_key(data, create=True), Dispatch(library)
+    else:
+        from karaoke.jobs import Jobs
+
+        jobs = Jobs(library)
+    jobs.start()
+    shared = args.rede or args.ponte
+    lan = {"ip": args.endereco or lan_ip(), "port": args.porta} if shared else None
+    if lan:
+        print(f"Celulares na rede: leia o QR code na tela do karaokê ({lan['ip']}:{args.porta})")
+    uvicorn.run(create_app(library, jobs, Queue(data / "queue.json"), lan=lan, key=key),
+                host="0.0.0.0" if shared else "127.0.0.1", port=args.porta, proxy_headers=False)
