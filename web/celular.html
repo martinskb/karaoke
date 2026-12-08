@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karaokê: fila</title>
+  <link rel="stylesheet" href="celular.css">
+</head>
+<body>
+  <p id="msg" role="status"></p>
+  <form id="who">
+    <h1>Como te chamam?</h1>
+    <label class="hidden" for="name">Seu nome</label>
+    <input id="name" name="name" maxlength="30" required autocomplete="nickname">
+    <button>Entrar</button>
+  </form>
+  <main id="room" hidden>
+    <header>
+      <h1 id="hello"></h1>
+      <button id="rename" class="quiet">Trocar nome</button>
+    </header>
+    <form id="search">
+      <input name="q" required placeholder="Que música você quer?" aria-label="Que música você quer?">
+      <select name="language" aria-label="Idioma da letra"><option value="pt">Português</option><option value="en">Inglês</option></select>
+      <button>Buscar</button>
+    </form>
+    <ul id="results"></ul>
+    <h2>Fila</h2>
+    <ol id="queue"></ol>
+  </main>
+  <script type="module" src="celular.js"></script>
+</body>
+</html>

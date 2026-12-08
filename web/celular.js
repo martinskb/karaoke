@@ -1,0 +1,105 @@
+const $ = (selector) => document.querySelector(selector);
+const STATES = {
+  fila: "esperando para preparar", baixando: "baixando", separando: "separando a voz", analisando: "lendo a melodia",
+  alinhando: "sincronizando a letra", sem_letra: "sem letra: avise no computador", erro: "deu erro ao preparar", pronta: "pronta",
+};
+
+// Texto de fora (títulos, nomes) só entra por textContent/append.
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+let timer;
+function say(text, stay) {
+  $("#msg").textContent = text;
+  clearTimeout(timer);
+  if (!stay) timer = setTimeout(() => ($("#msg").textContent = ""), 5000);
+}
+addEventListener("unhandledrejection", (event) => say(event.reason?.message ?? "Algo deu errado"));
+
+async function api(path, method = "GET", body) {
+  const res = await fetch(`/api/${path}`, {
+    method,
+    headers: body && { "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("Sem conexão com o karaokê.");
+  });
+  if (res.ok) return res.json();
+  const { detail } = await res.json().catch(() => ({}));
+  throw new Error(typeof detail === "string" ? detail : `Falhou (${res.status})`);
+}
+
+function enter() {
+  const name = localStorage.getItem("name");
+  $("#who").hidden = Boolean(name);
+  $("#room").hidden = !name;
+  if (name) {
+    $("#hello").textContent = `Oi, ${name}`;
+    refresh();
+  }
+}
+
+$("#who").onsubmit = (event) => {
+  event.preventDefault();
+  const name = $("#name").value.trim();
+  if (name) localStorage.setItem("name", name);
+  enter();
+};
+$("#rename").onclick = () => {
+  localStorage.removeItem("name");
+  enter();
+};
+
+$("#search").onsubmit = async (event) => {
+  event.preventDefault();
+  const { q, language } = Object.fromEntries(new FormData(event.target));
+  $("#results").replaceChildren(el("li", {}, "Buscando…"));
+  let found = [];
+  try {
+    found = await api(`search?q=${encodeURIComponent(q)}`);
+  } finally {
+    $("#results").replaceChildren(...found.map((video) => {
+      const add = el("button", { type: "button" }, "Entrar na fila");
+      add.onclick = async () => {
+        add.disabled = true;
+        try {
+          await api("queue", "POST", { song_id: video.id, name: localStorage.getItem("name"), language });
+          $("#results").replaceChildren();
+          say("Entrou na fila.");
+          await refresh();
+        } finally {
+          add.disabled = false;
+        }
+      };
+      return el("li", {}, el("span", {}, video.title, el("small", {}, video.channel)), add);
+    }));
+  }
+};
+
+let shown = "";
+async function refresh() {
+  if ($("#room").hidden) return;
+  const queue = await api("queue");
+  const next = JSON.stringify(queue);
+  if (next === shown) return;
+  shown = next;
+  $("#queue").replaceChildren(...queue.map((entry) => {
+    const who = entry.mine ? "você" : entry.name;
+    const row = el("li", {});
+    if (entry.art) row.append(el("img", { src: entry.art, alt: "" }));
+    row.append(el("span", {}, entry.title, el("small", {}, `${who}, ${STATES[entry.state] ?? entry.state}`)));
+    if (entry.mine) {
+      const out = el("button", { type: "button", className: "quiet" }, "Tirar");
+      out.onclick = () => api(`queue/${entry.item}`, "DELETE").then(refresh);
+      row.append(out);
+    }
+    return row;
+  }));
+  if (!queue.length) $("#queue").replaceChildren(el("li", {}, "Ninguém na fila. Peça a primeira."));
+}
+
+enter();
+setInterval(() => refresh().catch((error) => say(error.message, true)), 3000);
