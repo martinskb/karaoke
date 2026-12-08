@@ -107,3 +107,5 @@ footer { display: flex; flex-direction: column; gap: .5rem; padding: .75rem 4vw 
 .lang label:has(:checked) { background: #fff; color: #1a0b2e; font-weight: 700; }
 .lang label:has(:focus-visible) { outline: 3px solid hsl(45 100% 65%); }
 li .thumb { width: 6rem; height: 3.4rem; border-radius: .4rem; object-fit: cover; }
+#songTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header .chrome { flex-wrap: nowrap; }
