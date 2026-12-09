@@ -14,6 +14,8 @@ import stat
 from datetime import datetime
 from pathlib import Path
 
+from . import timing_edit
+
 ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
 MAX_FILE = 5_000_000
 MAX_LYRICS = 100_000
@@ -104,6 +106,62 @@ class Store:
         if os.geteuid() == 0:
             os.chown(path, info.st_uid, info.st_gid)
 
+    def _save(self, folder: Path, name: str, data) -> Path:
+        """Backup .bak com data e hora, depois troca o arquivo de forma atômica, mantendo dono e permissão."""
+        source = folder / name
+        info = source.stat()
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        for n in range(20):
+            backup = folder / f"{name}.{stamp}{'' if n == 0 else f'-{n + 1}'}.bak"
+            try:
+                out = open(backup, "xb")
+                break
+            except FileExistsError:
+                continue
+        else:
+            raise StoreError("não consegui criar o backup")
+        with out, open(source, "rb") as src:
+            shutil.copyfileobj(src, out)
+        shutil.copystat(source, backup)
+        self._same_owner(backup, info)
+        tmp = folder / f"{name}.mcp-tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, stat.S_IMODE(info.st_mode))
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(json.dumps(data, ensure_ascii=False))
+        self._same_owner(tmp, info)
+        os.replace(tmp, source)
+        return backup
+
+    def read_timing(self, song_id: str) -> dict:
+        folder = self._dir(song_id)
+        timing = self._read(folder, "timing.json")
+        if not isinstance(timing, dict) or not isinstance(timing.get("lines"), list):
+            raise StoreError("música sem timing.json")
+        return {
+            "id": song_id, "source": timing.get("source"), "offset": timing.get("offset"),
+            "lines": [{"index": i, "text": line.get("text"), "start": line.get("start"), "end": line.get("end"),
+                       "words": line.get("words", [])} for i, line in enumerate(timing["lines"])],
+        }
+
+    def update_timing_text(self, song_id: str, replacements: list, dry_run: bool = False) -> dict:
+        if not isinstance(replacements, list) or not replacements or len(replacements) > 50:
+            raise StoreError("informe de 1 a 50 trocas")
+        folder = self._dir(song_id)
+        timing = self._read(folder, "timing.json")
+        if not isinstance(timing, dict) or not isinstance(timing.get("lines"), list):
+            raise StoreError("música sem timing.json")
+        try:
+            new, report = timing_edit.apply(timing, replacements)
+        except (timing_edit.EditError, KeyError, TypeError) as error:
+            raise StoreError(f"nada foi gravado: {error}")
+        report.update(id=song_id, timing_changed=False, backup=None, dry_run=bool(dry_run))
+        if report["changed"] and not dry_run:
+            report["backup"] = self._save(folder, "timing.json", new).name
+            report["timing_changed"] = True
+        report["note"] = ("Só o texto mudou; start, end e probability foram mantidos. "
+                          "Nada foi apagado e nenhum realinhamento foi pedido.")
+        return report
+
     def update_lyrics(self, song_id: str, plain: str, synced: str | None = None) -> dict:
         if not isinstance(plain, str) or not plain.strip():
             raise StoreError("letra vazia")
@@ -121,23 +179,7 @@ class Store:
             new["synced"] = synced or None
         meta["lyrics"] = new
 
-        source = folder / "meta.json"
-        backup = folder / f"meta.json.{datetime.now():%Y%m%d-%H%M%S}.bak"
-        try:
-            with open(backup, "xb") as out, open(source, "rb") as src:
-                shutil.copyfileobj(src, out)
-        except FileExistsError:
-            raise StoreError("já houve uma gravação neste segundo; tente de novo")
-        shutil.copystat(source, backup)
-        tmp = folder / "meta.json.mcp-tmp"
-        info = source.stat()
-        mode = stat.S_IMODE(info.st_mode)
-        self._same_owner(backup, info)
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            out.write(json.dumps(meta, ensure_ascii=False))
-        self._same_owner(tmp, info)
-        os.replace(tmp, source)
+        backup = self._save(folder, "meta.json", meta)
         return {
             "id": song_id,
             "backup": backup.name,

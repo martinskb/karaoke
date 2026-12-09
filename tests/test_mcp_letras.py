@@ -97,7 +97,7 @@ def test_http_auth_and_tools(root):
         assert client.get("/sse", headers=H).status_code == 404
         listed = rpc(client, "tools/list")
         assert listed.status_code == 200
-        assert sorted(t["name"] for t in listed.json()["result"]["tools"]) == ["list_songs", "read_lyrics", "update_lyrics"]
+        assert sorted(t["name"] for t in listed.json()["result"]["tools"]) == ["list_songs", "read_lyrics", "read_timing", "update_lyrics", "update_timing_text"]
         called = rpc(client, "tools/call", {"name": "read_lyrics", "arguments": {"song_id": "../../etc"}})
         assert called.json()["result"]["isError"] is True
         ok = rpc(client, "tools/call", {"name": "list_songs", "arguments": {}})

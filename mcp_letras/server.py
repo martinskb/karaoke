@@ -53,6 +53,23 @@ def build_mcp(store: Store) -> MCPServer:
         except StoreError as error:
             raise ValueError(str(error))
 
+    @mcp.tool()
+    def read_timing(song_id: str) -> dict:
+        """Lê o timing.json da música: linhas e palavras com texto, início e fim. Só leitura."""
+        try:
+            return store.read_timing(song_id)
+        except StoreError as error:
+            raise ValueError(str(error))
+
+    @mcp.tool()
+    def update_timing_text(song_id: str, replacements: list[dict], dry_run: bool = False) -> dict:
+        """Troca só o texto no timing.json. replacements: [{"old": texto exato, "new": texto novo}].
+        Não muda start, end nem probability, faz backup .bak antes e avisa o que não achou."""
+        try:
+            return store.update_timing_text(song_id, replacements, dry_run)
+        except StoreError as error:
+            raise ValueError(str(error))
+
     return mcp
 
 
