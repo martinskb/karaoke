@@ -50,7 +50,8 @@ Com firewall ligado, libere a porta para a rede de casa (troque a faixa pela sua
 sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp
 ```
 
-`scripts/karaoke.sh` faz isso e abre o navegador; dá para criar um atalho no menu apontando para ele.
+`scripts/karaoke.sh` faz isso em segundo plano (sem terminal, usa o systemd) e abre o navegador;
+`scripts/karaoke.sh desligar` desliga. Dá para criar um atalho no menu apontando para ele.
 
 **Treino:** em "Cantar", clique em "Ligar microfone", use fone e faça "Calibrar" uma vez por
 microfone. O botão "Ajustes" liga e desliga cada ajuda ("Só cantar" ou "Treino").
