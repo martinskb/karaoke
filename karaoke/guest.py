@@ -145,9 +145,10 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
         if not lan or not invite.matches(c):
             raise HTTPException(403, "leia o QR code de novo")
         response = RedirectResponse("/celular.html", status_code=303)
-        response.set_cookie("sessao", c, max_age=Invite.HOURS * 3600, httponly=True, samesite="strict")
+        # "lax", não "strict": o link vem da câmera, e o strict não segue no redirecionamento
+        response.set_cookie("sessao", c, max_age=Invite.HOURS * 3600, httponly=True, samesite="lax")
         if request.state.screen:
-            response.set_cookie("tela", request.state.screen, max_age=Invite.HOURS * 3600, samesite="strict")
+            response.set_cookie("tela", request.state.screen, max_age=Invite.HOURS * 3600, samesite="lax")
         else:
             response.delete_cookie("tela")
         return response

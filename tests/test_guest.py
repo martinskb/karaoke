@@ -179,3 +179,12 @@ def test_with_a_key_loopback_alone_is_not_the_host(tmp_path):
     assert get("127.0.0.1", "errada") == 403
     assert get("127.0.0.1", "chave-longa") == 200
     assert get("192.168.3.50", "chave-longa") == 200
+
+
+def test_invite_cookie_survives_a_link_opened_by_the_camera(env):
+    # "strict" não é enviado no redirecionamento de um link vindo de outro app: o celular levava 403
+    client, host, _, _ = env
+    url = host.get("/api/room").json()["url"]
+    path = url[url.index("/entrar"):] + "&tela=sala"
+    cookies = client(code=None).get(path, follow_redirects=False).headers.get_list("set-cookie")
+    assert len(cookies) == 2 and all("samesite=lax" in c.lower() for c in cookies)

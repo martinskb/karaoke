@@ -10,6 +10,16 @@ aviso() {
     notify-send -a Karaokê -i audio-input-microphone Karaokê "$1" 2>/dev/null
 }
 
+abrir() { # janela própria, como um app, se o navegador padrão souber; senão, uma aba
+    case $(xdg-settings get default-web-browser 2>/dev/null) in
+    *brave* | *chrom*)
+        for b in brave brave-browser chromium google-chrome-stable; do
+            command -v "$b" >/dev/null && exec "$b" --app="$url"
+        done ;;
+    esac
+    exec xdg-open "$url"
+}
+
 case "$1" in
 desligar)
     systemctl --user stop karaoke 2>/dev/null && aviso "Desligado." || aviso "Já estava desligado."
@@ -23,14 +33,14 @@ servir) # o que roda em segundo plano
     exec uv run python -m karaoke --rede --porta "$port" ;;
 esac
 
-curl -s -o /dev/null "$url" && exec xdg-open "$url" # já está ligado
+curl -s -o /dev/null "$url" && abrir # já está ligado
 systemd-run --user --quiet --collect --unit=karaoke --setenv=PATH="$PATH" --setenv=KARAOKE_PORTA="$port" \
     --setenv=KARAOKE_SO_TELA="$KARAOKE_SO_TELA" "$self" servir
 i=0
 while [ $i -lt 60 ]; do
     if curl -s -o /dev/null "$url"; then
         aviso "Ligado. Para desligar, clique com o botão direito no atalho."
-        exec xdg-open "$url"
+        abrir
     fi
     systemctl --user is-active -q karaoke || break
     i=$((i + 1))

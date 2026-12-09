@@ -219,7 +219,10 @@ $("#find").oninput = () => {
   $("#preview").replaceChildren();
   filterSongs();
 };
-$("#find").onkeydown = (event) => event.key === "Escape" && closeSearch();
+// chaves obrigatórias: um onkeydown que devolve false cancela a tecla, e nada era escrito
+$("#find").onkeydown = (event) => {
+  if (event.key === "Escape") closeSearch();
+};
 $("#closeSearch").onclick = closeSearch;
 
 $("#search").onsubmit = async (event) => {
@@ -230,12 +233,14 @@ $("#search").onsubmit = async (event) => {
   $("#online").hidden = false;
   $("#results").replaceChildren(...skeleton(4));
   $("#preview").replaceChildren();
-  let found = [];
+  const hint = (text) => $("#results").replaceChildren(el("li", { className: "hint" }, text));
   try {
-    found = await api(`search?q=${encodeURIComponent(q)}`);
-  } finally {
+    const found = await api(`search?q=${encodeURIComponent(q)}`);
     $("#results").replaceChildren(...found.map(resultRow));
-    if (!found.length) $("#results").replaceChildren(el("li", { className: "hint" }, "Nada encontrado."));
+    if (!found.length) hint("Nada encontrado.");
+  } catch {
+    // servidor reiniciando ou sem rede não é o mesmo que música inexistente
+    hint("Não deu para procurar agora. Espere um pouco e aperte Enter de novo.");
   }
 };
 
