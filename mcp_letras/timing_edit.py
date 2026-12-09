@@ -124,3 +124,79 @@ def check(before: dict, after: dict):
                 for x, y in zip(a["words"], b["words"]):
                     if {k: v for k, v in x.items() if k != "text"} != {k: v for k, v in y.items() if k != "text"}:
                         raise EditError("verificação falhou: tempo de palavra mudou")
+
+
+def _number(value, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) == float("inf"):
+        raise EditError(f"{name} precisa ser um número em segundos")
+    return float(value)
+
+
+def add_line(timing: dict, text: str, start, end, after_index=None) -> tuple[dict, dict]:
+    """Insere uma linha nova. Não mexe em nenhuma linha existente."""
+    if not isinstance(text, str) or not text.strip() or len(text) > 500:
+        raise EditError("o texto da linha precisa ter de 1 a 500 caracteres")
+    text = " ".join(text.split())
+    start, end = round(_number(start, "start"), 3), round(_number(end, "end"), 3)
+    if start < 0:
+        raise EditError("start não pode ser negativo")
+    if start >= end:
+        raise EditError(f"start ({start}) precisa ser menor que end ({end})")
+    lines = timing["lines"]
+    if after_index is None:
+        at = next((i for i, line in enumerate(lines) if line["start"] > start), len(lines))
+    else:
+        if isinstance(after_index, bool) or not isinstance(after_index, int) or not -1 <= after_index < len(lines):
+            raise EditError(f"after_index precisa estar entre -1 e {len(lines) - 1}")
+        at = after_index + 1
+    gap = " " if any(w["text"].startswith(" ") for line in lines for w in line["words"]) else ""
+    tokens, total, done, words = text.split(), sum(len(t) for t in text.split()), 0, []
+    for k, token in enumerate(tokens):
+        s = start if k == 0 else round(start + (end - start) * done / total, 3)
+        done += len(token)
+        e = end if k == len(tokens) - 1 else round(start + (end - start) * done / total, 3)
+        words.append({"text": (gap if k else "") + token, "start": s, "end": e, "probability": 1.0})
+    line = {"text": text, "start": start, "end": end, "words": words}
+    new = copy.deepcopy(timing)
+    new["lines"].insert(at, line)
+    if new["lines"][:at] + new["lines"][at + 1:] != timing["lines"]:
+        raise EditError("verificação falhou: outra linha mudou")
+    overlaps = []
+    for i, other in enumerate(timing["lines"]):
+        shared = min(end, other["end"]) - max(start, other["start"])
+        if shared > 0.25:
+            overlaps.append({"index_before_insert": i, "text": other["text"], "overlap_seconds": round(shared, 3)})
+    report = {"inserted_at": at, "line": line, "overlaps": overlaps,
+              "out_of_order": (at > 0 and lines[at - 1]["start"] > start) or (at < len(lines) and lines[at]["start"] < start)}
+    return new, report
+
+
+def delete_line(timing: dict, line_index=None, old_text=None) -> tuple[dict, dict]:
+    """Remove uma linha. Devolve (timing novo, relatório); sem mudança se não achar."""
+    lines = timing["lines"]
+    if line_index is None and old_text is None:
+        raise EditError("informe line_index ou old_text")
+    if line_index is not None and (isinstance(line_index, bool) or not isinstance(line_index, int)):
+        raise EditError("line_index precisa ser um número inteiro")
+    if old_text is not None and (not isinstance(old_text, str) or not old_text.strip()):
+        raise EditError("old_text precisa ter texto")
+    if line_index is not None:
+        found = [line_index] if 0 <= line_index < len(lines) else []
+        if found and old_text is not None and lines[line_index]["text"] != old_text:
+            return timing, {"found": False, "reason": f"a linha {line_index} não tem exatamente esse texto"}
+    else:
+        found = [i for i, line in enumerate(lines) if line["text"] == old_text]
+        if len(found) > 1:
+            raise EditError(f"o texto aparece em {len(found)} linhas {found}; use line_index")
+    if not found:
+        return timing, {"found": False, "reason": "linha não encontrada"}
+    if len(lines) == 1:
+        raise EditError("não apago a última linha da música")
+    index = found[0]
+    new = copy.deepcopy(timing)
+    gone = new["lines"].pop(index)
+    if new["lines"] != lines[:index] + lines[index + 1:]:
+        raise EditError("verificação falhou: outra linha mudou")
+    return new, {"found": True, "deleted": {"index": index, "text": gone["text"], "start": gone["start"],
+                                              "end": gone["end"], "words": len(gone["words"])},
+                 "lines_before": len(lines), "lines_after": len(new["lines"])}

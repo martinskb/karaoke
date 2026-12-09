@@ -162,6 +162,41 @@ class Store:
                           "Nada foi apagado e nenhum realinhamento foi pedido.")
         return report
 
+    def _timing_for_edit(self, song_id: str):
+        folder = self._dir(song_id)
+        timing = self._read(folder, "timing.json")
+        if not isinstance(timing, dict) or not isinstance(timing.get("lines"), list):
+            raise StoreError("música sem timing.json")
+        return folder, timing
+
+    def add_timing_line(self, song_id: str, text: str, start, end, after_index=None, dry_run: bool = False) -> dict:
+        folder, timing = self._timing_for_edit(song_id)
+        try:
+            new, report = timing_edit.add_line(timing, text, start, end, after_index)
+        except (timing_edit.EditError, KeyError, TypeError) as error:
+            raise StoreError(f"nada foi gravado: {error}")
+        report.update(id=song_id, timing_changed=False, backup=None, dry_run=bool(dry_run), lines_after=len(new["lines"]))
+        if not dry_run:
+            report["backup"] = self._save(folder, "timing.json", new).name
+            report["timing_changed"] = True
+        report["note"] = ("Linha nova inserida; os tempos das outras linhas não mudaram. "
+                          "Nada foi apagado e nenhum realinhamento foi pedido. Os tempos da linha nova são os que você informou.")
+        return report
+
+    def delete_timing_line(self, song_id: str, line_index=None, old_text=None, dry_run: bool = False) -> dict:
+        folder, timing = self._timing_for_edit(song_id)
+        try:
+            new, report = timing_edit.delete_line(timing, line_index, old_text)
+        except (timing_edit.EditError, KeyError, TypeError) as error:
+            raise StoreError(f"nada foi gravado: {error}")
+        report.update(id=song_id, timing_changed=False, backup=None, dry_run=bool(dry_run))
+        if report["found"] and not dry_run:
+            report["backup"] = self._save(folder, "timing.json", new).name
+            report["timing_changed"] = True
+        report["note"] = ("Só uma linha da letra foi removida do timing.json; as outras linhas mantêm os tempos "
+                          "(os índices depois dela diminuem em 1). Nenhum arquivo foi apagado e nenhum realinhamento foi pedido.")
+        return report
+
     def update_lyrics(self, song_id: str, plain: str, synced: str | None = None) -> dict:
         if not isinstance(plain, str) or not plain.strip():
             raise StoreError("letra vazia")

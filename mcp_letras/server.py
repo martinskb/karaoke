@@ -70,6 +70,25 @@ def build_mcp(store: Store) -> MCPServer:
         except StoreError as error:
             raise ValueError(str(error))
 
+    @mcp.tool()
+    def add_timing_line(song_id: str, text: str, start: float, end: float,
+                        after_index: int | None = None, dry_run: bool = False) -> dict:
+        """Insere uma linha nova no timing.json (palavras divididas entre start e end, em segundos).
+        after_index opcional: insere depois dessa linha; sem ele, insere na ordem do tempo. Não muda as outras linhas."""
+        try:
+            return store.add_timing_line(song_id, text, start, end, after_index, dry_run)
+        except StoreError as error:
+            raise ValueError(str(error))
+
+    @mcp.tool()
+    def delete_timing_line(song_id: str, line_index: int | None = None, old_text: str | None = None,
+                           dry_run: bool = False) -> dict:
+        """Remove UMA linha de letra do timing.json, por line_index ou pelo texto exato (old_text). Não apaga arquivos."""
+        try:
+            return store.delete_timing_line(song_id, line_index, old_text, dry_run)
+        except StoreError as error:
+            raise ValueError(str(error))
+
     return mcp
 
 
