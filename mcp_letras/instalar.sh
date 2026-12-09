@@ -46,7 +46,8 @@ chmod 600 "$ENVF.new" && mv "$ENVF.new" "$ENVF"
 
 sed -e "s|@RUNAS@|$RUNAS|" -e "s|@SONGS@|$SONGS|" "$HERE/karaoke-mcp.service" > /etc/systemd/system/karaoke-mcp.service
 systemctl daemon-reload
-systemctl enable --now karaoke-mcp
+systemctl enable karaoke-mcp
+systemctl restart karaoke-mcp
 sleep 2
 systemctl is-active karaoke-mcp
 echo "MCP: http://$BIND:$PORT/mcp   (nome: http://${NAME:-?}:$PORT/mcp)"

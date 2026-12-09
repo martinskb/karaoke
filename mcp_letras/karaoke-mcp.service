@@ -17,7 +17,8 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 ReadWritePaths=@SONGS@
-CapabilityBoundingSet=
+# Root sem poderes extras: so atravessar pastas/gravar na pasta das musicas e manter o dono dos arquivos
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 ProtectKernelTunables=yes
 ProtectControlGroups=yes

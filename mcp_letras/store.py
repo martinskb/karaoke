@@ -98,6 +98,12 @@ class Store:
             "screen_lines": screen,
         }
 
+    @staticmethod
+    def _same_owner(path: Path, info):
+        """Rodando como root, devolve o dono original, para a ponte continuar mexendo no arquivo."""
+        if os.geteuid() == 0:
+            os.chown(path, info.st_uid, info.st_gid)
+
     def update_lyrics(self, song_id: str, plain: str, synced: str | None = None) -> dict:
         if not isinstance(plain, str) or not plain.strip():
             raise StoreError("letra vazia")
@@ -124,10 +130,13 @@ class Store:
             raise StoreError("já houve uma gravação neste segundo; tente de novo")
         shutil.copystat(source, backup)
         tmp = folder / "meta.json.mcp-tmp"
-        mode = stat.S_IMODE(source.stat().st_mode)
+        info = source.stat()
+        mode = stat.S_IMODE(info.st_mode)
+        self._same_owner(backup, info)
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(json.dumps(meta, ensure_ascii=False))
+        self._same_owner(tmp, info)
         os.replace(tmp, source)
         return {
             "id": song_id,

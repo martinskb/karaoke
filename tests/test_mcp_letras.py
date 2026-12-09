@@ -102,3 +102,11 @@ def test_http_auth_and_tools(root):
         assert called.json()["result"]["isError"] is True
         ok = rpc(client, "tools/call", {"name": "list_songs", "arguments": {}})
         assert ID in json.dumps(ok.json())
+
+
+def test_update_keeps_owner_and_mode(root):
+    before = (root / ID / "meta.json").stat()
+    result = Store(root).update_lyrics(ID, "outra")
+    after = (root / ID / "meta.json").stat()
+    assert (after.st_uid, after.st_gid, after.st_mode) == (before.st_uid, before.st_gid, before.st_mode)
+    assert (root / ID / result["backup"]).stat().st_uid == before.st_uid
