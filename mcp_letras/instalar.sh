@@ -11,13 +11,16 @@ ENVF=/etc/karaoke-mcp/env
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 [ "$(id -u)" = 0 ] || { echo "rode com sudo"; exit 1; }
-command -v tailscale >/dev/null || { echo "Tailscale não está instalado neste servidor"; exit 1; }
-BIND="${BIND:-$(tailscale ip -4 | head -1)}"
-[ -n "$BIND" ] || { echo "sem IP do Tailscale: o Tailscale está conectado?"; exit 1; }
+# IP do tailnet: variável BIND, ou comando tailscale, ou interface tailscale0 (Tailscale como app do Umbrel)
+BIND="${BIND:-}"
+HAS_TS=0; command -v tailscale >/dev/null && HAS_TS=1
+[ -z "$BIND" ] && [ "$HAS_TS" = 1 ] && BIND="$(tailscale ip -4 | head -1)"
+[ -z "$BIND" ] && BIND="$(ip -4 -o addr show tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)"
+[ -n "$BIND" ] || { echo "Não achei o IP do Tailscale. Rode de novo informando o IP 100.x do Umbrel:"; echo "  sudo BIND=100.x.y.z bash mcp_letras/instalar.sh"; exit 1; }
 case "$BIND" in 100.*) ;; *) echo "IP $BIND não é do tailnet"; exit 1;; esac
 [ -d "$SONGS" ] && ls "$SONGS" | grep -qE '^[A-Za-z0-9_-]{11}$' || { echo "pasta sem músicas: $SONGS"; exit 1; }
 
-NAME="$(tailscale status --self --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
+NAME=""; [ "$HAS_TS" = 1 ] && NAME="$(tailscale status --self --json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null || true)"
 
 install -d -m 755 "$DEST"
 rm -rf "$DEST/mcp_letras" && cp -r "$HERE" "$DEST/mcp_letras" && rm -f "$DEST/mcp_letras/instalar.sh"
