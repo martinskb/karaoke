@@ -7,9 +7,11 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 import stable_whisper
+import torch
+import whisper
 
 from karaoke.romaji import has_japanese
-from karaoke.timing import best_fit, repair, shifted, windows
+from karaoke.timing import best_fit, pick_language, repair, shifted, windows
 
 
 def voiced_intervals(path: Path, hop: float = 0.05) -> list:
@@ -30,6 +32,16 @@ def voiced_intervals(path: Path, hop: float = 0.05) -> list:
     return [[round(float(s), 3), round(float(e), 3)] for s, e in spans if e - s >= 0.2]
 
 
+def voice_language(model, path: str, voiced: list, chosen: str) -> str:
+    audio = whisper.load_audio(path)  # 16 kHz
+    sung = [audio[int(s * 16000):int(e * 16000)] for s, e in voiced]  # sem a introdução muda
+    if not sung:
+        return chosen
+    clip = whisper.pad_or_trim(np.concatenate(sung))
+    mel = whisper.log_mel_spectrogram(clip, n_mels=model.dims.n_mels).to(model.device)
+    return pick_language(model.detect_language(mel)[1], chosen)
+
+
 def _word(w, offset: float = 0.0) -> dict:
     return {"text": w.word, "start": round(float(w.start) + offset, 3), "end": round(float(w.end) + offset, 3),
             "probability": float(w.probability or 0)}
@@ -39,7 +51,10 @@ def main(song: Path, language: str):
     lead = str(song / "lead.flac")
     voiced = voiced_intervals(song / "lead.flac")
     anchors = song / "candidates.json"
-    model = stable_whisper.load_model("large-v3-turbo")
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    # o modelo nasce direto na placa: passando pela RAM, só carregar pedia mais de 6 GB e o Linux matava tudo
+    with torch.device(device):
+        model = stable_whisper.load_model("large-v3-turbo", device=device, cpu_preload=False)
     choice, shift, segments = None, 0.0, None
     if anchors.exists():
         candidates = json.loads(anchors.read_text())
@@ -49,6 +64,7 @@ def main(song: Path, language: str):
     elif (song / "lines.txt").exists() and has_japanese((song / "lines.txt").read_text()):
         result = model.align(lead, (song / "lines.txt").read_text(), language=language, original_split=True)
     else:  # sem letra, ou texto sem tempos: transcreve
+        language = voice_language(model, lead, voiced, language)
         result = model.transcribe(lead, language=language, condition_on_previous_text=False)
     lines = None
     if result is not None:
@@ -77,7 +93,7 @@ def main(song: Path, language: str):
                 return [_word(w, begin) for s in again.segments for w in s.words]
 
             lines = repair(lines, realign, voiced)
-    out = {"lines": lines, "voiced": voiced, "choice": choice, "shift": shift}
+    out = {"lines": lines, "voiced": voiced, "choice": choice, "shift": shift, "language": language}
     (song / "align.json").write_text(json.dumps(out, ensure_ascii=False))
 
 

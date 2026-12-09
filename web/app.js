@@ -343,7 +343,7 @@ function showRoom(next) {
   if (room.open) {
     $("#qr").src = room.qr;
     const until = new Date(room.until * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-    $("#qrNote").textContent = `Aponte a câmera, no mesmo Wi-Fi. Vale até ${until}.`;
+    $("#qrNote").textContent = `Aponte a câmera, no mesmo Wi-\u2060Fi. Vale até ${until}.`;
   }
   if (!room.open) $("#qrNote").textContent = "";
   $("#qrToggle").textContent = room.open ? "Desligar QR code" : "Gerar QR code";

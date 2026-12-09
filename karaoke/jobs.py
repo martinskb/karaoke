@@ -146,6 +146,9 @@ class Jobs:
         (song / "candidates.json").unlink(missing_ok=True)
         (song / "lines.txt").unlink(missing_ok=True)
         result = self._hear(id, language)
+        if result.get("language", language) != language:
+            language = result["language"]
+            self.library.update(id, language=language)
         heard = sung(result["lines"] or [], result["voiced"])
         if not heard:
             return False

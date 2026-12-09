@@ -132,3 +132,9 @@ def choose(aligned, lrc, texts: list, voiced: list) -> dict:
     else:
         source, lines = "espalhada", spread(texts, voiced)
     return {"source": source, "offset": 0.0, "lines": lines}
+
+
+def pick_language(probs: dict, chosen: str) -> str:
+    """O botão de idioma nasce em português: se a voz claramente é outra, vale o que se ouve."""
+    best = max(("pt", "en", "ja"), key=lambda k: probs.get(k, 0))
+    return best if probs.get(best, 0) > 0.6 else chosen

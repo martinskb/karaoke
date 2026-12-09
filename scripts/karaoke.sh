@@ -34,7 +34,8 @@ servir) # o que roda em segundo plano
 esac
 
 curl -s -o /dev/null "$url" && abrir # já está ligado
-systemd-run --user --quiet --collect --unit=karaoke --setenv=PATH="$PATH" --setenv=KARAOKE_PORTA="$port" \
+# OOMPolicy=continue: se faltar memória numa música, só ela falha; o karaokê continua aberto
+systemd-run --user --quiet --collect --unit=karaoke -p OOMPolicy=continue --setenv=PATH="$PATH" --setenv=KARAOKE_PORTA="$port" \
     --setenv=KARAOKE_SO_TELA="$KARAOKE_SO_TELA" "$self" servir
 i=0
 while [ $i -lt 60 ]; do

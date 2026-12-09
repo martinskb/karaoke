@@ -1,4 +1,5 @@
 from karaoke import timing
+from karaoke.timing import pick_language
 from karaoke.timing import best_fit, choose, shifted, windows
 
 
@@ -103,3 +104,9 @@ def test_window_follows_the_voice_past_an_early_end_mark():
 def test_words_heard_where_nobody_sings_are_dropped():
     lines = [_line((1.0, 2.0)), _line((50.0, 51.0))]
     assert timing.sung(lines, [[0.0, 10.0]]) == lines[:1]
+
+
+def test_clear_voice_language_beats_the_default_button():
+    assert pick_language({"en": 0.93, "pt": 0.02}, "pt") == "en"
+    assert pick_language({"en": 0.4, "pt": 0.3}, "pt") == "pt"  # na dúvida, vale a escolha
+    assert pick_language({"ru": 0.9, "en": 0.05}, "pt") == "pt"  # só as três que o app trata
