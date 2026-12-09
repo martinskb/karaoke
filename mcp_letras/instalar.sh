@@ -24,7 +24,8 @@ NAME=""; [ "$HAS_TS" = 1 ] && NAME="$(tailscale status --self --json 2>/dev/null
 
 install -d -m 755 "$DEST"
 rm -rf "$DEST/mcp_letras" && cp -r "$HERE" "$DEST/mcp_letras" && rm -f "$DEST/mcp_letras/instalar.sh"
-python3 -m venv "$DEST/venv"
+rm -rf "$DEST/venv"
+python3 -m venv "$DEST/venv" || { rm -rf "$DEST/venv"; echo "Falta o pacote de ambientes Python. Rode: sudo apt install -y python3-venv   e depois rode este script de novo."; exit 1; }
 "$DEST/venv/bin/pip" install -q -r "$DEST/mcp_letras/requirements.txt"
 
 # Quem escreve na pasta: o usuário umbrel, se ele conseguir; senão root.
