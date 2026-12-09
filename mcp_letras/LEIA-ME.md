@@ -1,0 +1,19 @@
+# MCP de letras
+
+Servidor MCP pequeno, só para letras. Streamable HTTP em `/mcp`, só na rede Tailscale, com token Bearer.
+
+Ferramentas (só estas): `list_songs`, `read_lyrics`, `update_lyrics`.
+
+- Só enxerga a pasta das músicas. IDs fora do formato de 11 caracteres, `..`, caminho absoluto e links simbólicos são recusados.
+- `update_lyrics` grava só o campo `lyrics` do `meta.json`, depois de copiar o original para `meta.json.AAAAMMDD-HHMMSS.bak`. Não toca em `timing.json`.
+- Recusa subir em IP que não seja do Tailscale (100.64.0.0/10) ou 127.0.0.1.
+- O token fica em `/etc/karaoke-mcp/env` (0600), gerado na instalação. Nada de segredo neste repositório.
+
+Instalar no Umbrel: `sudo bash mcp_letras/instalar.sh`. Testar (só leitura):
+
+```
+curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_songs","arguments":{}}}' \
+  http://IP-DO-TAILNET:8765/mcp
+```

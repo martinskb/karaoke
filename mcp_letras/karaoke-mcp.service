@@ -1,0 +1,26 @@
+[Unit]
+Description=MCP de letras do karaoke (so Tailscale)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=@RUNAS@
+EnvironmentFile=/etc/karaoke-mcp/env
+ExecStart=/opt/karaoke-mcp/venv/bin/python -m mcp_letras.server
+WorkingDirectory=/opt/karaoke-mcp
+Restart=on-failure
+RestartSec=5
+# Isolamento: o servico so escreve na pasta das musicas
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=@SONGS@
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+
+[Install]
+WantedBy=multi-user.target
