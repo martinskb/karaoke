@@ -7,7 +7,7 @@ port=${KARAOKE_PORTA:-8000}
 url="http://localhost:$port"
 aviso() {
     echo "$1"
-    notify-send -a Karaokê -i audio-input-microphone Karaokê "$1" 2>/dev/null
+    notify-send -a "Lá em casa" -i "$(dirname "$0")/../web/icone.svg" "Lá em casa" "$1" 2>/dev/null
 }
 
 abrir() { # janela própria, como um app, se o navegador padrão souber; senão, uma aba

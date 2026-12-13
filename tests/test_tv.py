@@ -50,7 +50,7 @@ def test_tv_plays_and_skips_but_cannot_change_the_library(env):
     assert tv.get("/api/songs").status_code == 200
     assert tv.get(f"/api/songs/{ID}/audio/tv").headers["content-type"] == "audio/mp4"
     # a linha de afinação: os arquivos e a melodia (404 aqui = passou do portão)
-    for path in ("/lane.js", "/score.js", "/toast.js", "/toast.css", "/singers.js"):
+    for path in ("/lane.js", "/score.js", "/toast.js", "/toast.css", "/singers.js", "/icone.svg"):
         assert tv.get(path).status_code == 200
     assert tv.get(f"/api/songs/{ID}/melody").status_code in (200, 404)
     assert tv.get(f"/api/songs/{ID}/art").status_code == 404  # sem capa própria, mas passa do portão

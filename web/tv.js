@@ -75,7 +75,7 @@ async function paint(art) {
 
 function feature(song) {
   if (now) return;
-  $("#title").textContent = song ? shortTitle(song.title, song.channel) : "Karaokê";
+  $("#title").textContent = song ? shortTitle(song.title, song.channel) : "Lá em casa";
   $("#artist").textContent = song ? artistName(song.channel) : "Peça a primeira música pelo celular.";
   paint(song?.art);
 }
