@@ -8,6 +8,13 @@ from karaoke.bridge import FILES, sha256
 
 log = logging.getLogger(__name__)
 BEAT = 5  # s
+CHUNK = 1 << 20
+
+
+def _blocks(path):
+    with path.open("rb") as file:
+        while block := file.read(CHUNK):
+            yield block
 
 
 def work_once(client, library, jobs) -> bool:
@@ -30,10 +37,12 @@ def work_once(client, library, jobs) -> bool:
     for name, digest in theirs.items():
         path = folder / name
         if not path.exists() or sha256(path) != digest:
-            got = client.get(f"{base}/arquivo/{name}")
-            got.raise_for_status()
             part = folder / f"{name}.parte"  # cópia cortada nunca vira arquivo
-            part.write_bytes(got.content)
+            with client.stream("GET", f"{base}/arquivo/{name}") as got:
+                got.raise_for_status()
+                with part.open("wb") as file:
+                    for chunk in got.iter_bytes(CHUNK):
+                        file.write(chunk)
             os.replace(part, path)
 
     stop = threading.Event()
@@ -68,7 +77,7 @@ def _send(client, library, id, theirs):
         url = f"{base}/arquivo/{name}"
         if client.head(url).headers.get("X-Sha256") == sha256(path):
             continue  # chegou numa tentativa anterior
-        client.put(url, content=path.read_bytes()).raise_for_status()
+        client.put(url, content=_blocks(path)).raise_for_status()
     done = library.get(id)
     result = client.post(f"{base}/pronto", json={k: done.get(k) for k in ("state", "error", "lyrics", "art")})
     if result.status_code != 410:  # apagada enquanto preparava: tudo bem

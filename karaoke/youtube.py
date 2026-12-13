@@ -1,8 +1,6 @@
 import re
 from pathlib import Path
 
-import yt_dlp
-
 BASE = {"quiet": True, "no_warnings": True, "noprogress": True}
 
 
@@ -15,6 +13,8 @@ def video_id(text: str) -> str | None:
 
 
 def search(query: str) -> list:
+    import yt_dlp  # sob demanda: ~15 MB de RAM que a ponte só paga se alguém buscar
+
     if id := video_id(query):
         try:
             video = info(id)  # link colado: aquele vídeo, sem adivinhar
@@ -38,6 +38,8 @@ def url(id: str) -> str:
 
 
 def info(id: str) -> dict:
+    import yt_dlp
+
     with yt_dlp.YoutubeDL(BASE | {"noplaylist": True}) as ydl:
         data = ydl.extract_info(url(id), download=False)
     return {"id": id, "title": data.get("title") or "", "channel": data.get("channel") or data.get("uploader") or "",
@@ -52,6 +54,8 @@ def refuse(info: dict, **_):
 
 
 def download(id: str, dest: Path) -> Path:
+    import yt_dlp
+
     opts = BASE | {"format": "bestaudio/best", "noplaylist": True, "outtmpl": str(dest / "source.%(ext)s"),
                    "match_filter": refuse, "max_filesize": 200 * 1024 * 1024}
     with yt_dlp.YoutubeDL(opts) as ydl:

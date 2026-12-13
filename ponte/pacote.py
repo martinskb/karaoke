@@ -16,15 +16,21 @@ PORT = 8420
 CHUNK = 4_000  # o Kate quebra linhas acima de 10 mil letras, e o arquivo colado vem estragado
 
 # Só a ponte: guarda e entrega. Nada de torch nem GPU (isso fica no notebook).
-DOCKERFILE = """FROM python:3.12-slim
+DOCKERFILE = """FROM python:3.12-slim AS build
 WORKDIR /app
 {payload}
-RUN base64 -d p.b64 | tar xz && rm p.b64
-RUN pip install --no-cache-dir -r ponte/requirements.txt
+RUN base64 -d p.b64 | tar xz
+RUN pip install --no-cache-dir --no-compile --target /deps -r ponte/requirements.txt
+
+FROM python:3.12-slim
+WORKDIR /app
+COPY --from=build /deps /deps
+COPY --from=build /app/karaoke karaoke
+COPY --from=build /app/web web
 RUN useradd -u 1000 -m karaoke && mkdir /dados && chown karaoke /dados
 USER karaoke
 VOLUME /dados
-ENV PYTHONUNBUFFERED=1"""
+ENV PYTHONPATH=/deps PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"""
 
 
 def make(root: Path, ip: str) -> Path:
