@@ -10,12 +10,12 @@ body { height: 100vh; overflow: hidden; color: #f2eee6; font: 2.8vh/1.35 Encarte
     linear-gradient(155deg, #14403a, #101614 72%); }
 ul, ol { list-style: none; }
 #art { position: fixed; inset: 0 40% 0 0; z-index: -1; background: center / cover; opacity: .3; -webkit-mask-image: radial-gradient(90% 85% at 30% 30%, #000 25%, transparent 78%); mask-image: radial-gradient(90% 85% at 30% 30%, #000 25%, transparent 78%); }
-.playing #art { inset: 0; opacity: .14; }
-#glow { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 1s;
+.playing #art { display: none; } /* cantando, a capa já está na moldura: sem camada de tela cheia com máscara */
+#glow { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
   background: radial-gradient(34% 44% at 84% 30%, hsl(var(--hue) 75% 52% / .38), transparent 70%); }
-.playing #glow { opacity: 1; }
+.playing #glow { display: none; } /* o tom da capa já está no fundo do body: uma camada de tela cheia a menos */
 #sleeve { position: absolute; z-index: -1; right: 5vw; top: 14vh; width: 27vh; aspect-ratio: 1; border-radius: 1.6vh; background: #14403a center / cover;
-  outline: .5vh solid var(--lamp); outline-offset: .9vh; box-shadow: 0 0 9vh hsl(var(--hue) 80% 55% / .5), 0 3vh 7vh #000a; rotate: 2deg; }
+  outline: .5vh solid var(--lamp); outline-offset: .9vh; box-shadow: 0 0 0 .9vh hsl(var(--hue) 60% 40% / .35); }
 #mark { display: flex; align-items: center; gap: 1.2vh; font-size: 2.6vh; font-weight: 800; letter-spacing: -.01em; }
 #mark img { width: 4.2vh; height: 4.2vh; border-radius: 22%; }
 #stage header { align-items: flex-start; }
@@ -59,7 +59,7 @@ h2 { margin: 4vh 0 1vh; font-size: 3vh; }
 #words { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 2vh; transition: opacity .25s; }
 body:has(#paused:not([hidden])) #words { opacity: .5; }
 #count { min-height: 1.1em; font-size: 12vh; font-weight: 800; color: var(--accent); }
-#roll { height: 4.8em; overflow: hidden; font-weight: 800; line-height: 1.08; letter-spacing: -.015em; font-size: min(5.8vw, 10vh); text-shadow: 0 0 6vh #ffd66b22; }
+#roll { height: 4.8em; overflow: hidden; font-weight: 800; line-height: 1.08; letter-spacing: -.015em; font-size: min(5.8vw, 10vh); }
 #roll ol { position: relative; margin: 0; padding: 0; list-style: none; transition: transform .45s ease; will-change: transform; }
 #roll li { display: block; margin: 0; border: 0; max-width: 26ch; padding-bottom: .35em; opacity: .45; transition: opacity .3s; }
 #roll li.done, #roll li.later { opacity: 0; }

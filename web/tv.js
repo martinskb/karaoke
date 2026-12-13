@@ -385,9 +385,21 @@ function move(step) {
 }
 
 const STAGE_KEYS = { Enter: toggle, " ": toggle, MediaPlayPause: toggle, ArrowLeft: rewind, MediaRewind: rewind, ArrowRight: forward, MediaFastForward: forward, MediaTrackNext: forward, ArrowUp: nextMode, ArrowDown: toggleNotes, Escape: leaveStage, Backspace: leaveStage, GoBack: leaveStage };
-const HOME_KEYS = { ArrowUp: () => move(-1), ArrowDown: () => move(1) };
+const HOME_KEYS = { ArrowUp: () => move(-1), ArrowDown: () => move(1), ArrowRight: () => nextVisual(), ArrowLeft: () => nextVisual() };
+
+// três direções de visual para escolher: setas esquerda/direita na lista trocam (ou V); "" é o atual
+const VISUAIS = [["", "Atual"], ["abajur", "Abajur"], ["encarte", "Encarte"], ["barras", "Barras"]];
+const setVisual = (v) => { document.body.dataset.visual = v; localStorage.setItem("visual", v); };
+setVisual(new URLSearchParams(location.search).get("visual") ?? localStorage.getItem("visual") ?? "");
+function nextVisual() {
+  const at = VISUAIS.findIndex(([v]) => v === document.body.dataset.visual);
+  const [v, name] = VISUAIS[(at + 1) % VISUAIS.length];
+  setVisual(v);
+  say(`Visual: ${name}`, { icon: "info" });
+}
 
 document.onkeydown = (event) => {
+  if (event.key === "ContextMenu" || event.keyCode === 82 || event.key === "v") return nextVisual();
   if (now) showKeys();
   const action = (now ? STAGE_KEYS : HOME_KEYS)[event.key];
   if (!action) return;

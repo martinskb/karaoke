@@ -33,7 +33,7 @@ EDIT_ROUTES = [
 ]
 # a TV vê, toca e pula; não mexe na biblioteca
 TV_ROUTES = [
-    ("GET", r"/(tv\.(html|js|css)|sync\.js|singers\.js|toast\.(js|css)|icone\.svg|palette\.js|title\.js|lane\.js|score\.js)"),
+    ("GET", r"/(tv(-visuais)?\.(html|js|css)|sync\.js|singers\.js|toast\.(js|css)|icone\.svg|palette\.js|title\.js|lane\.js|score\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
     ("GET", r"/api/(songs|queue|status|room)"),
     ("GET", r"/api/songs/[\w-]{11}/(timing|melody|art|audio/(tv|apoio|guia))"),

@@ -1,0 +1,90 @@
+/* Três direções para a identidade da TV, escolhidas por data-visual no body.
+   Sem data-visual vale o visual atual (tv.css). Menu do controle (ou V) troca e lembra. */
+
+/* ---------- Abajur: a sala à noite, a letra sob a luz ---------- */
+body[data-visual="abajur"] { --lamp: #ffd66b; background:
+  radial-gradient(70% 55% at 50% 118%, hsl(var(--hue) 55% 24% / .9), transparent 70%),
+  linear-gradient(#0d1210, #101614 60%, #14403a); }
+body[data-visual="abajur"] #art { display: none; }
+body[data-visual="abajur"] #glow { opacity: 1; inset: 0; background: linear-gradient(#ffd66b3d, #ffd66b14 55%, transparent 92%);
+  clip-path: polygon(41% 0, 59% 0, 96% 100%, 4% 100%); }
+body[data-visual="abajur"]::before { content: ""; position: fixed; z-index: 0; top: 0; left: 50%; width: 21vh; height: 5.4vh; translate: -50% 0;
+  background: #ffd66b; clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%); }
+body[data-visual="abajur"] #stage::before { display: none; }
+body[data-visual="abajur"] #stage { padding-top: 11vh; text-align: center; }
+body[data-visual="abajur"] #stage header { position: fixed; inset: 3vh 5vw auto; }
+body[data-visual="abajur"] #mark { position: relative; z-index: 1; }
+body[data-visual="abajur"] #songTitle { position: absolute; left: 50%; top: 8.2vh; translate: -50% 0; max-width: 60vw; font-size: 2.6vh; opacity: .75; }
+body[data-visual="abajur"] #words { align-items: center; justify-content: center; }
+body[data-visual="abajur"] #roll { text-align: center; font-size: min(5.6vw, 9.4vh); }
+body[data-visual="abajur"] #roll li { max-width: 22ch; margin-inline: auto; }
+body[data-visual="abajur"] #sleeve { right: 5vw; top: auto; bottom: 14vh; width: 20vh; rotate: -3deg; outline: 0; border: 1vh solid #f2eee6; border-bottom-width: 3.4vh;
+  border-radius: .5vh; box-shadow: 0 0 4vh hsl(var(--hue) 80% 55% / .4); }
+body[data-visual="abajur"] #home { grid-template-columns: minmax(0, 1fr) 26vw; padding-top: 10vh; }
+body[data-visual="abajur"] #pick { text-align: center; align-items: center; }
+body[data-visual="abajur"] #brand { position: fixed; top: 3vh; left: 5vw; margin: 0; }
+body[data-visual="abajur"] #title { font-size: 9vh; text-align: center; }
+body[data-visual="abajur"] #meta { justify-content: center; }
+body[data-visual="abajur"] #list { width: 100%; max-width: 62vw; }
+body[data-visual="abajur"] #list button { justify-content: center; border-bottom-color: #ffd66b22; }
+body[data-visual="abajur"] #list b { flex: 0 1 auto; min-width: 0; }
+body[data-visual="abajur"] #list button:focus { background: #ffd66b22; color: #ffd66b; box-shadow: 0 0 3vh #ffd66b44; }
+body[data-visual="abajur"] #progress { margin-inline: 12vw; border-radius: 1vh; overflow: hidden; }
+
+/* ---------- Encarte: o disco de papel, verde-tinta, capa grande ---------- */
+body[data-visual="encarte"] { --lamp: #14403a; --rule: #14403a2b; color: #14403a; background: #f2eee6; }
+body[data-visual="encarte"]::before { content: ""; position: fixed; z-index: 0; inset: 0 auto 0 0; width: 2.6vw; background: #14403a;
+  box-shadow: inset -.7vw 0 #ffd66b; }
+body[data-visual="encarte"] #art, body[data-visual="encarte"] #glow, body[data-visual="encarte"] #stage::before { display: none; }
+body[data-visual="encarte"] #home { padding-left: 8vw; }
+body[data-visual="encarte"] #title { color: #14403a; font-size: 9.4vh; }
+body[data-visual="encarte"] #artist, body[data-visual="encarte"] #list small { opacity: .7; }
+body[data-visual="encarte"] #place { background: #14403a1f; }
+body[data-visual="encarte"] #list { counter-reset: faixa; }
+body[data-visual="encarte"] #list button { counter-increment: faixa; }
+body[data-visual="encarte"] #list button::before { content: counter(faixa, decimal-leading-zero); flex: none; width: 2ch; font-weight: 800; opacity: .45; }
+body[data-visual="encarte"] #list button:focus { background: #14403a; color: #f2eee6; box-shadow: .8vh .8vh 0 #ffd66b; }
+body[data-visual="encarte"] #list button:focus::before { opacity: 1; color: #ffd66b; }
+body[data-visual="encarte"] #stage { padding-left: calc(8vw + 56vh + 5vw); padding-right: 5vw; }
+body[data-visual="encarte"] #sleeve { left: 8vw; right: auto; top: 50%; translate: 0 -50%; width: 56vh; rotate: 0deg; outline: 0; border-radius: .3vh;
+  box-shadow: 1.6vh 1.6vh 0 #14403a; }
+body[data-visual="encarte"] #stage header { position: fixed; top: 4vh; left: calc(8vw + 56vh + 5vw); right: 5vw; }
+body[data-visual="encarte"] #roll { font-size: min(4.6vw, 9vh); }
+body[data-visual="encarte"] #roll li { max-width: 20ch; opacity: .35; }
+body[data-visual="encarte"] #roll li.on { opacity: 1; }
+body[data-visual="encarte"] #roll li.on span { background: linear-gradient(90deg, var(--c, #14403a) var(--p, 0%), var(--t, #14403a66) var(--p, 0%));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-visual="encarte"] #roll span { color: var(--t, #14403a); }
+body[data-visual="encarte"] #lane { opacity: .5; filter: brightness(.55) saturate(1.6); }
+body[data-visual="encarte"] #progress { background: #14403a26; height: 1vh; }
+body[data-visual="encarte"] #progress i { background: #14403a; }
+body[data-visual="encarte"] #voice { background: #14403a1f; }
+body[data-visual="encarte"] #voice i { background: #14403a40; }
+body[data-visual="encarte"] #voice[data-n="1"] i:nth-child(-n+1), body[data-visual="encarte"] #voice[data-n="2"] i:nth-child(-n+2), body[data-visual="encarte"] #voice[data-n="3"] i { background: #14403a; }
+body[data-visual="encarte"] #keys kbd { background: #14403a1f; box-shadow: none; }
+body[data-visual="encarte"] #keys kbd.left::before { border-right-color: #14403a; }
+body[data-visual="encarte"] #keys kbd.right::before { border-left-color: #14403a; }
+body[data-visual="encarte"] #keys kbd.up::before { border-bottom-color: #14403a; }
+body[data-visual="encarte"] #keys kbd.down::before { border-top-color: #14403a; }
+body[data-visual="encarte"] #paused { background: #14403a; color: #ffd66b; }
+
+/* ---------- Barras: tinta e âmbar, as barras de letra do ícone viram a interface ---------- */
+body[data-visual="barras"] { --lamp: #ffd66b; background: #101614; }
+body[data-visual="barras"] #art, body[data-visual="barras"] #stage::before { display: none; }
+body[data-visual="barras"] #glow { opacity: 1; background: radial-gradient(40% 55% at 78% 45%, hsl(var(--hue) 70% 40% / .45), transparent 70%); }
+body[data-visual="barras"] #title { color: #ffd66b; font-size: 11vh; }
+body[data-visual="barras"] #list button { margin-bottom: 1vh; padding: 1.5vh 2vw; border: 0; border-radius: 1.2vh; background: #ffffff0f; }
+body[data-visual="barras"] #list button::before { content: ""; flex: none; align-self: center; width: 7vh; height: 1.3vh; border-radius: 1vh;
+  background: linear-gradient(90deg, #ffd66b 55%, #ffffff40 55%); }
+body[data-visual="barras"] #list button:focus { background: #ffd66b; color: #101614; box-shadow: none; }
+body[data-visual="barras"] #list button:focus::before { background: #101614; }
+body[data-visual="barras"] #stage { padding-right: 36vw; }
+body[data-visual="barras"] #sleeve { right: 6vw; top: 21vh; width: 44vh; height: 56vh; aspect-ratio: auto; rotate: 0deg; outline: 0; border-radius: 0; box-shadow: none;
+  clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); }
+body[data-visual="barras"] #stage::after { content: ""; position: fixed; z-index: -1; top: 14.5vh; right: calc(6vw + 44vh * .12); width: 44vh; height: 6vh; transform: scaleX(.56);
+  transform-origin: 50% 0; background: #ffd66b; clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%) }
+body[data-visual="barras"] #songTitle { color: #ffd66b; opacity: 1; font-weight: 800; }
+body[data-visual="barras"] #roll { font-size: min(6.4vw, 11vh); }
+body[data-visual="barras"] #roll li { max-width: 15ch; }
+body[data-visual="barras"] #roll li.on span { background: linear-gradient(90deg, var(--c, #ffd66b) var(--p, 0%), var(--t, #fff) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-visual="barras"] #progress { height: 1.6vh; border-radius: 1vh; overflow: hidden; background: #ffffff1f; }
