@@ -128,7 +128,7 @@ async function paint(song) {
   const found = (art && (await paletteFrom(art))) || DEFAULT_COLORS;
   if (art !== shownArt) return;
   const hue = found.hue ?? found.accent.match(/\d+/)[0];
-  $("#library").style.setProperty("--accent", found.accent);
+  $("#library").style.setProperty("--accent", DEFAULT_COLORS.accent);
   document.documentElement.style.setProperty("--hue", hue); // as janelas (letra) seguem a mesma cor
   const layer = el("div", {}, el("i", { className: "tint" }), el("i", { className: "art" }));
   layer.firstChild.style.setProperty("--hue", hue);
@@ -377,7 +377,9 @@ async function sing(song) {
   $("#lane").hidden = !melody;
   $("#micButton").hidden = !melody;
   $("#songTitle").textContent = song.title;
-  $("#art").style.backgroundImage = song.art ? `url(${JSON.stringify(song.art.replace("600x600bb", "1200x1200bb"))})` : "";
+  const cover = song.art ? `url(${JSON.stringify(song.art.replace("600x600bb", "1200x1200bb"))})` : "";
+  $("#art").style.backgroundImage = cover;
+  $("#sleeve").style.backgroundImage = cover;
   $("#origin").textContent = ORIGINS[timing.source];
   $("#seek").max = player.duration;
   for (const slider of document.querySelectorAll("[data-track]")) player.setVolume(slider.dataset.track, +slider.value);
@@ -502,7 +504,8 @@ function scoreLine(index) {
 
 
 function setColors(found) {
-  colors = found ?? DEFAULT_COLORS;
+  const base = found ?? DEFAULT_COLORS;
+  colors = { ...base, hue: base.hue ?? base.accent.match(/\d+/)[0], accent: DEFAULT_COLORS.accent }; // cor da capa só tinge; o destaque é o âmbar do abajur
   $("#stage").style.setProperty("--accent", colors.accent);
   $("#stage").style.setProperty("--accent2", colors.accent2);
   $("#stage").style.setProperty("--hue", (colors.hue ?? colors.accent.match(/\d+/)[0]));

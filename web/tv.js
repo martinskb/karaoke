@@ -65,12 +65,13 @@ let painted;
 async function paint(art) {
   if (art === painted) return;
   painted = art;
-  $("#art").style.backgroundImage = art ? `url(${JSON.stringify(art.replace("600x600bb", "1200x1200bb"))})` : "";
+  const url = art ? `url(${JSON.stringify(art.replace("600x600bb", "1200x1200bb"))})` : "";
+  $("#art").style.backgroundImage = url;
+  $("#sleeve").style.backgroundImage = url;
   const found = art && (await paletteFrom(art));
   if (art !== painted) return;
-  const accent = found?.accent ?? "hsl(43 100% 71%)";
-  document.documentElement.style.setProperty("--accent", accent);
-  document.documentElement.style.setProperty("--hue", found ? accent.match(/\d+/)[0] : "168");
+  // a marca fica: âmbar de abajur nos destaques; a capa tinge o verde (matiz) e o brilho
+  document.documentElement.style.setProperty("--hue", found ? found.accent.match(/\d+/)[0] : "168");
 }
 
 function feature(song) {
@@ -290,7 +291,7 @@ function tick(stamp) {
   const shownCount = String(count ?? "");
   if (!waiting && $("#count").textContent !== shownCount) $("#count").textContent = shownCount;
   if (notesOn && now.lane && !lite) {
-    const accent = document.documentElement.style.getPropertyValue("--accent") || "hsl(43 100% 71%)";
+    const accent = "hsl(43 100% 71%)";
     now.lane(t, { sung: null, mic: false, accent });
   }
   for (const [span, item] of now.filling) span.style.setProperty("--p", `${fill(item, t - now.timing.offset) * 100}%`);

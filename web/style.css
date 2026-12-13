@@ -36,8 +36,15 @@ textarea { width: 100%; }
 [data-preset][aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #0b0d12; font-weight: 700; }
 
 #stage { position: relative; isolation: isolate; display: flex; flex-direction: column; height: 100vh; overflow: hidden;
-  background: radial-gradient(130% 100% at 85% 0%, hsl(var(--hue) 65% 24%), hsl(var(--hue) 75% 4%)); }
-#art { position: absolute; inset: 0; z-index: -1; background: center / cover; opacity: .32;
+  background:
+    radial-gradient(50% 60% at 86% 0%, #ffd66b30, transparent 72%),
+    radial-gradient(70% 55% at 86% 34%, hsl(var(--hue) 75% 50% / .3), transparent 70%),
+    radial-gradient(110% 95% at 6% 0%, hsl(var(--hue) 55% 26% / .85), transparent 68%),
+    linear-gradient(155deg, #14403a, #101614 72%); }
+#sleeve { position: absolute; z-index: -1; right: 5vw; top: 15vh; width: min(24vh, 22vw); aspect-ratio: 1; border-radius: 1rem; background: #14403a center / cover;
+  outline: 3px solid #ffd66b; outline-offset: 7px; box-shadow: 0 0 5rem hsl(var(--hue) 80% 55% / .5), 0 1.5rem 3rem #000a; rotate: 2deg; }
+#stage header .brand { margin: 0; }
+#art { position: absolute; inset: 0; z-index: -1; background: center / cover; opacity: .13;
   mask-image: radial-gradient(110% 90% at 80% 10%, #000 20%, transparent 80%); }
 header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 4vw .75rem; }
 #songTitle { font-weight: 500; opacity: .75; }
