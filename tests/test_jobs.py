@@ -60,6 +60,7 @@ def test_nothing_heard_and_no_lyrics_leaves_sem_letra(env):
 def test_art_failure_is_not_fatal(env):
     lib, jobs, _, mp = env
     mp.setattr(jobs_mod.lyrics, "find_art", raiser(httpx.ConnectError("off")))
+    mp.setattr(jobs_mod.lyrics.httpx, "head", raiser(httpx.ConnectError("off")))
     jobs.process(ID)
     assert (lib.get(ID)["state"], lib.get(ID)["art"]) == ("pronta", f"https://i.ytimg.com/vi/{ID}/mqdefault.jpg")
 
@@ -75,7 +76,7 @@ def test_gpu_failure_sets_erro(env):
 def test_start_requeues_interrupted(env):
     lib, jobs, _, mp = env
     lib.create(dict(lib.get(ID), id="b" * 11, state="pronta"))
-    for name in ("melody.json", "guia.m4a"):  # completa: não volta para a fila
+    for name in ("melody.json", "apoio.m4a"):  # completa: não volta para a fila
         (lib.dir("b" * 11) / name).write_text("{}")
     lib.update(ID, state="separando")
     mp.setattr(jobs_mod.threading.Thread, "start", lambda self: None)

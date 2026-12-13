@@ -67,25 +67,25 @@ $("#search").onsubmit = async (event) => {
     found = await api(`search?q=${encodeURIComponent(q)}`);
   } finally {
     $("#results").replaceChildren(...found.map((video) => {
-      const add = el("button", { type: "button" }, "pedir");
+      const add = el("button", { type: "button" }, "baixar");
       add.onclick = async () => {
         add.disabled = true;
         try {
-          await api("queue", "POST", { song_id: video.id, name: localStorage.getItem("name"), language });
+          const { item } = await api("queue", "POST", { song_id: video.id, name: localStorage.getItem("name"), language });
           $("#results").replaceChildren();
-          say("Entrou na fila.");
+          say(item === null ? "Essa já está pronta. É só escolher na TV." : "Baixando. Quando terminar, aparece na TV.");
           await refresh();
         } finally {
           add.disabled = false;
         }
       };
       return el("li", {}, el("img", { className: "thumb", alt: "", src: `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg` }),
-        el("span", {}, el("b", {}, video.title), el("small", {}, video.channel)), add);
+        el("span", {}, el("b", {}, video.title), el("small", {}, video.channel, video.timed ? el("em", { className: "timed" }, " letra com tempo") : "")), add);
     }));
   }
 };
 
-// a capa de quem está na vez pinta a página
+// a capa do que está baixando pinta a página
 let painted;
 async function paint(art) {
   if (art === painted) return;
@@ -98,18 +98,33 @@ async function paint(art) {
 }
 
 let shown = "";
+// as músicas que este celular trouxe; o editor só é carregado na hora
+let fixable = "";
+async function showFixable() {
+  const songs = await api("editaveis");
+  const next = JSON.stringify(songs);
+  if (next === fixable) return;
+  fixable = next;
+  $("#fix").hidden = !songs.length;
+  $("#fixable").replaceChildren(...songs.map(({ id, title }) => {
+    const open = el("button", { type: "button", className: "quiet" }, "corrigir");
+    open.onclick = async () => (await import("./editor.js")).editLyrics({ id, title, api }).catch((e) => say(e.message, true));
+    return el("li", {}, el("span", {}, el("b", {}, shortTitle(title))), open);
+  }));
+}
+
 async function refresh() {
   if ($("#room").hidden) return;
-  const [queue, { computer, screen }] = await Promise.all([api("queue"), api("status")]);
-  $("#line").textContent = screen ? `A seguir na tela ${screen}` : "A seguir";
+  const [queue, { computer }] = await Promise.all([api("queue"), api("status")]);
+  await showFixable();
   $("#off").hidden = computer;
   const next = JSON.stringify([queue, computer]);
   if (next === shown) return;
   shown = next;
   paint(queue[0]?.art);
-  $("#queue").replaceChildren(...queue.map((entry, index) => {
+  $("#queue").replaceChildren(...queue.map((entry) => {
     const who = entry.mine ? "você" : entry.name;
-    const row = el("li", {}, el("i", {}, String(index + 1)),
+    const row = el("li", {},
       el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who}, ${!computer && !DONE.includes(entry.state) ? "espera o computador ligar" : STATES[entry.state] ?? entry.state}`)));
     if (entry.mine) {
       const out = el("button", { type: "button", className: "quiet" }, "tirar");
@@ -118,7 +133,7 @@ async function refresh() {
     }
     return row;
   }));
-  if (!queue.length) $("#queue").replaceChildren(el("li", {}, "Ninguém na fila. Peça a primeira."));
+  $("#downloading").hidden = !queue.length;
 }
 
 enter();

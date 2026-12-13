@@ -49,7 +49,13 @@ def test_tv_plays_and_skips_but_cannot_change_the_library(env):
     (lib.dir(ID) / "tv.m4a").write_bytes(b"x")
     assert tv.get("/api/songs").status_code == 200
     assert tv.get(f"/api/songs/{ID}/audio/tv").headers["content-type"] == "audio/mp4"
+    # a linha de afinação: os arquivos e a melodia (404 aqui = passou do portão)
+    for path in ("/lane.js", "/score.js", "/toast.js", "/toast.css", "/singers.js"):
+        assert tv.get(path).status_code == 200
+    assert tv.get(f"/api/songs/{ID}/melody").status_code in (200, 404)
+    assert tv.get(f"/api/songs/{ID}/art").status_code == 404  # sem capa própria, mas passa do portão
     assert tv.get("/api/status").status_code == 200
+    lib.update(ID, state="baixando")  # só o que está baixando fica na lista
     item = ask(host, query="?tela=sala").json()["item"]
     assert tv.delete(f"/api/queue/{item}?tela=sala").status_code == 200
     assert tv.delete(f"/api/songs/{ID}").status_code == 403
@@ -68,7 +74,8 @@ def test_wrong_tv_key_is_refused(env):
 
 
 def test_each_screen_has_its_own_queue(env):
-    host, tv, client, _, _ = env
+    host, tv, client, lib, _ = env
+    lib.update(ID, state="baixando")
     sala = phone(host, client, "sala")
     assert ask(sala).status_code == 200
     assert len(tv.get("/api/queue?tela=sala").json()) == 1
@@ -103,7 +110,7 @@ def test_compact_mixes_two_small_files(tmp_path):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", tmp_path / f"{name}.flac"],
                        check=True)
     compact.make(tmp_path)
-    assert (tmp_path / "tv.m4a").stat().st_size and (tmp_path / "guia.m4a").stat().st_size
+    assert all((tmp_path / f"{n}.m4a").stat().st_size for n in ("tv", "apoio", "guia"))
     assert not list(tmp_path.glob("*.parte"))
 
 
@@ -132,7 +139,8 @@ def test_failed_refresh_keeps_the_song_ready(env):
 
 
 def test_tv_cannot_remove_from_another_screen(env):
-    host, tv, *_ = env
+    host, tv, _, lib, _ = env
+    lib.update(ID, state="baixando")
     item = ask(host, query="?tela=quarto").json()["item"]
     assert tv.delete(f"/api/queue/{item}?tela=sala").status_code == 404
     assert len(host.get("/api/queue?tela=quarto").json()) == 1
@@ -160,3 +168,19 @@ def test_old_ready_song_gets_tv_audio_with_only_the_computer(tmp_path, monkeypat
     monkeypatch.setattr(jobs, "_loop", lambda: None)
     jobs.start()
     assert jobs.busy(ID)
+
+
+def test_without_guide_the_tv_plays_no_voice_at_all(tmp_path):
+    # os vocais de apoio têm voz alta em abertura de anime: só tocam junto com a guia
+    sources = {"instrumental": "anullsrc=d=1", "backing": "sine=duration=1", "lead": "anullsrc=d=1"}
+    for name, source in sources.items():
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-t", "1", tmp_path / f"{name}.flac"],
+                       check=True)
+    compact.make(tmp_path)
+
+    def loudest(name):
+        log = subprocess.run(["ffmpeg", "-i", tmp_path / name, "-af", "volumedetect", "-f", "null", "-"],
+                             capture_output=True, text=True, check=True).stderr
+        return float(log.split("max_volume:")[1].split("dB")[0])
+
+    assert loudest("tv.m4a") < -60 and loudest("apoio.m4a") > -30 and loudest("guia.m4a") > -30

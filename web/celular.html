@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0c10">
-  <title>Karaokê: fila</title>
+  <title>Karaokê: pedir música</title>
   <link rel="stylesheet" href="celular.css">
+  <link rel="stylesheet" href="editor.css">
 </head>
 <body>
   <div id="art" aria-hidden="true"></div>
@@ -33,8 +34,14 @@
       <button class="fill">Buscar</button>
     </form>
     <ul id="results"></ul>
-    <h2 id="line">A seguir</h2>
-    <ol id="queue"></ol>
+    <section id="downloading" hidden>
+      <h2>Baixando</h2>
+      <ol id="queue"></ol>
+    </section>
+    <section id="fix" hidden>
+      <h2>Corrigir a letra das suas músicas</h2>
+      <ul id="fixable"></ul>
+    </section>
   </main>
   <script type="module" src="celular.js"></script>
 </body>

@@ -36,7 +36,7 @@ def read_key(folder: Path, create: bool) -> str:
 
 parser = argparse.ArgumentParser(prog="karaoke")
 mode = parser.add_mutually_exclusive_group()
-mode.add_argument("--rede", action="store_true", help="deixa celulares do mesmo Wi-Fi entrarem na fila")
+mode.add_argument("--rede", action="store_true", help="deixa celulares do mesmo Wi-Fi pedirem música")
 mode.add_argument("--ponte", action="store_true", help="só guarda e entrega; o computador prepara")
 mode.add_argument("--computador", metavar="URL", help="prepara as músicas da ponte e abre a tela aqui")
 mode.add_argument("--migrar", metavar="URL", help="copia para a ponte as músicas já prontas daqui")

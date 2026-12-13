@@ -1,12 +1,12 @@
 // As três faixas num só AudioContext: o relógio dele é o relógio da letra.
-const VOLUMES = { instrumental: 1, backing: 1, lead: 0 };
+const VOLUMES = { instrumental: 1, backing: 0, lead: 0 }; // sem a guia, nenhuma voz
 
 export async function createPlayer(id) {
   const ctx = new AudioContext();
   const tracks = {};
   try {
     await Promise.all(Object.entries(VOLUMES).map(async ([name, volume]) => {
-      const res = await fetch(`/api/songs/${id}/audio/${name}`);
+      const res = await fetch(`/api/songs/${id}/audio/${name}?v=2`);
       if (!res.ok) throw new Error(`faltou o áudio ${name}`);
       const gain = new GainNode(ctx, { gain: volume });
       gain.connect(ctx.destination);

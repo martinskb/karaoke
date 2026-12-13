@@ -1,5 +1,8 @@
 from statistics import mean, median
 
+import unicodedata
+from difflib import SequenceMatcher
+
 import numpy as np
 
 HOP = 0.1  # s
@@ -55,6 +58,22 @@ def windows(lrc: list, voiced: list = ()) -> list:
 def sung(lines: list, voiced: list) -> list:
     """Só o que foi ouvido onde há voz: no instrumental o modelo às vezes inventa."""
     return [line for line in lines if any(line["start"] < e and line["end"] > s for s, e in voiced)]
+
+
+def holes(lines: list, voiced: list, least: float = 1.5) -> list:
+    """Trechos com voz que ficaram sem letra."""
+    found = []
+    for start, end in voiced:
+        at = start
+        for line in lines:
+            if line["end"] <= at or line["start"] >= end:
+                continue
+            if line["start"] - at >= least:
+                found.append((at, line["start"]))
+            at = line["end"]
+        if end - at >= least:
+            found.append((at, end))
+    return found
 
 
 def squashed(words: list) -> int:
@@ -138,3 +157,49 @@ def pick_language(probs: dict, chosen: str) -> str:
     """O botão de idioma nasce em português: se a voz claramente é outra, vale o que se ouve."""
     best = max(("pt", "en", "ja"), key=lambda k: probs.get(k, 0))
     return best if probs.get(best, 0) > 0.6 else chosen
+
+
+def anchor_shift(heard: list, lrc: list, limit: float = 60.0) -> float | None:
+    """Deslocamento da letra pelas palavras ouvidas no começo: mediana de (onde se ouve - onde a letra marca)."""
+    diffs = []
+    for line in lrc:
+        if line["start"] > limit:
+            break
+        want = _plain(line["text"])
+        if len(want) < 8:  # "Hey" casa com qualquer coisa
+            continue
+        best = None
+        for part in heard:
+            score = SequenceMatcher(None, want, _plain(part["text"])[:len(want)]).ratio()
+            if score >= 0.75 and abs(part["start"] - line["start"]) < 30 and (best is None or score > best[0]):
+                best = (score, part["start"] - line["start"])
+        if best:
+            diffs.append(best[1])
+    return round(median(diffs), 2) if len(diffs) >= 2 else None
+
+
+def _plain(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if c.isalnum())
+
+
+def speech_end(heard: list, text: str) -> int | None:
+    """Índice da palavra ouvida em que a frase da letra começa; o que vem antes é fala."""
+    first = text.split()[:3]
+    wanted = _plain("".join(first))
+    best, index = 0.7, None  # menos que isso é outra frase
+    for k in range(len(heard)):
+        got = _plain("".join(w["text"] for w in heard[k:k + len(first)]))
+        if (score := SequenceMatcher(None, wanted, got).ratio()) > best:
+            best, index = score, k
+    return index
+
+
+def with_speech(timing: dict, spoken: list) -> dict:
+    """Encaixa a narração antes da frase que o banco de letras marcou em cima dela."""
+    if timing["source"] != "palavra":
+        return timing
+    lines = list(timing["lines"])
+    for found in reversed(spoken):
+        lines[found["index"]:found["index"] + 1] = [*found["speech"], found["line"]]
+    return timing | {"lines": lines}
+

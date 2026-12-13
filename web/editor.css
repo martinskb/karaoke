@@ -1,0 +1,17 @@
+#editor { width: min(44rem, 100% - 1rem); box-sizing: border-box; max-height: 92vh; max-height: 92dvh; padding: 0 1rem 1rem; border: 0; border-radius: .6rem; background: #14161d; color: #fff; }
+#editor::backdrop { background: rgb(0 0 0 / .7); }
+#editor header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .8rem 0; background: #14161d; }
+#editor h2 { flex: 1; min-width: 8rem; margin: 0; font-size: 1.05rem; }
+#editor ol { margin: 0; padding: 0; list-style: none; }
+#editor li { display: block; margin: 0; padding: .6rem 0; border-top: 1px solid #ffffff22; }
+#editor input { width: 100%; min-width: 0; box-sizing: border-box; padding: .5rem; border: 1px solid #ffffff33; border-radius: .4rem; background: #0b0c10; color: #fff; font: inherit; }
+#editor li div { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .4rem; }
+#editor li div:first-child { margin-top: 0; flex-wrap: nowrap; }
+#editor li div:first-child button { flex: none; }
+#editor li:not(.sel) .timing { display: none; }
+#editor .timing span { min-width: 3rem; opacity: .75; }
+#editor input.time { width: 5.5rem; font-variant-numeric: tabular-nums; }
+#editor button { min-height: 2.4rem; padding: .3rem .8rem; border: 1px solid #ffffff44; border-radius: 2rem; background: none; color: #fff; font: inherit; }
+#editor .who span { min-width: 3rem; opacity: .75; }
+#editor .dot { width: 2rem; min-height: 2rem; height: 2rem; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--dot); opacity: .45; }
+#editor .dot[aria-pressed="true"] { opacity: 1; border-color: #fff; }

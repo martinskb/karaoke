@@ -13,7 +13,7 @@ class Full(Exception):
 
 
 class Queue:
-    """Fila de quem canta. owner None é o anfitrião (o próprio PC)."""
+    """Pedidos que ainda estão baixando. owner None é o anfitrião (o próprio PC)."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -31,9 +31,9 @@ class Queue:
         with self._lock:
             items = self._read()
             if len(items) >= TOTAL:
-                raise Full("a fila está cheia")
+                raise Full("já tem muita música baixando; espere um pouco")
             if owner and sum(i["owner"] == owner for i in items) >= PER_OWNER:
-                raise Full(f"você já tem {PER_OWNER} músicas na fila")
+                raise Full(f"você já tem {PER_OWNER} músicas baixando; espere uma terminar")
             item = {"item": secrets.token_urlsafe(8), "song_id": song_id, "name": name, "owner": owner, "screen": screen}
             self._write([*items, item])
             return {k: item[k] for k in ("item", "song_id", "name")}
@@ -45,6 +45,9 @@ class Queue:
                     or (screen is not None and i.get("screen", "") != screen)]
             self._write(keep)
             return len(keep) < len(items)
+
+    def songs(self) -> set:
+        return {i["song_id"] for i in self._read()}
 
     def drop_song(self, song_id: str):
         with self._lock:

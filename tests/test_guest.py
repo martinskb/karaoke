@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from karaoke import lyrics as lyrics_mod
 from karaoke import guest as guest_mod
 from karaoke.app import create_app
 from karaoke.library import Library
@@ -31,6 +32,7 @@ def env(tmp_path, monkeypatch):
     app = create_app(lib, jobs, Queue(tmp_path / "queue.json"), lan=LAN)
     monkeypatch.setattr(guest_mod.youtube, "info", lambda id: VIDEO | {"id": id})
     monkeypatch.setattr(guest_mod.youtube, "search", lambda q: [VIDEO])
+    monkeypatch.setattr(lyrics_mod, "search_lyrics", lambda q, timeout=20: [])  # sem rede nos testes
 
     host = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 5000))
     valid = host.post("/api/room").json()["url"].split("c=")[1]
@@ -188,3 +190,54 @@ def test_invite_cookie_survives_a_link_opened_by_the_camera(env):
     path = url[url.index("/entrar"):] + "&tela=sala"
     cookies = client(code=None).get(path, follow_redirects=False).headers.get_list("set-cookie")
     assert len(cookies) == 2 and all("samesite=lax" in c.lower() for c in cookies)
+
+
+def test_finished_download_leaves_the_list_and_frees_the_slot(env):
+    client, host, lib, _ = env
+    bia = client()
+    assert bia.post("/api/queue", json={"song_id": ID, "name": "Bia"}).status_code == 200
+    assert len(bia.get("/api/queue").json()) == 1
+    lib.update(ID, state="pronta")
+    assert bia.get("/api/queue").json() == []
+    # pedir o que já está pronto não ocupa vaga
+    for _ in range(5):
+        assert bia.post("/api/queue", json={"song_id": ID, "name": "Bia"}).json()["item"] is None
+    assert host.get("/api/queue").json() == []
+
+
+def test_guest_edits_only_the_lyrics_of_songs_they_brought(env):
+    client, host, lib, _ = env
+    mine, other = "novanovanov", ID
+    lib.create(VIDEO | {"language": "pt", "state": "pronta"})  # já estava no karaokê
+    bia, caio = client(), client(ip="192.168.3.51")
+    assert bia.post("/api/queue", json={"song_id": mine, "name": "Bia"}).status_code == 200
+    lib.update(mine, state="pronta")
+    body = {"source": "ouvida", "offset": 0, "lines": []}
+    for id in (mine, other):
+        lib.write_timing(id, body)
+    assert [s["id"] for s in bia.get("/api/editaveis").json()] == [mine]
+    assert bia.put(f"/api/songs/{mine}/timing", json=body).status_code == 200
+    # pedir uma música que já existia não dá direito de editar
+    bia.post("/api/queue", json={"song_id": other, "name": "Bia"})
+    assert bia.get(f"/api/songs/{other}/timing").status_code == 403
+    assert bia.put(f"/api/songs/{other}/timing", json=body).status_code == 403
+    assert caio.get("/api/editaveis").json() == []
+    assert caio.put(f"/api/songs/{mine}/timing", json=body).status_code == 403
+    # continua sem poder apagar nem renomear, e o endereço de quem trouxe não aparece
+    assert bia.delete(f"/api/songs/{mine}").status_code == 403
+    assert "192.168.3.50" not in host.get("/api/songs").text
+    assert host.put(f"/api/songs/{other}/timing", json=body).status_code == 200
+
+
+def test_only_the_host_changes_the_cover_and_everyone_sees_it(env):
+    client, host, lib, _ = env
+    lib.create(VIDEO | {"language": "pt", "state": "pronta"})
+    jpeg = b"\xff\xd8\xff\xe0" + b"x" * 100
+    assert host.put(f"/api/songs/{ID}/art", content=b"<svg onload=alert(1)>").status_code == 422
+    assert host.put(f"/api/songs/{ID}/art", content=jpeg + b"x" * 4_000_000).status_code == 413
+    assert host.put(f"/api/songs/{ID}/art", content=jpeg).status_code == 200
+    bia = client()
+    assert bia.put(f"/api/songs/{ID}/art", content=jpeg).status_code == 403
+    got = bia.get(lib.get(ID)["art"])
+    assert got.content == jpeg and got.headers["content-type"] == "image/jpeg"
+    assert got.headers["x-content-type-options"] == "nosniff"

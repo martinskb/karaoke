@@ -20,15 +20,23 @@ GUEST_ROUTES = [
     ("GET", r"/(celular\.(html|js|css)|palette\.js|title\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
     ("GET", r"/api/(search|queue|status)"),
+    ("GET", r"/api/songs/[\w-]{11}/art"),
     ("POST", r"/api/queue"),
     ("DELETE", r"/api/queue/[\w-]+"),
 ]
+# corrigir letra pelo celular: só das músicas que o próprio aparelho trouxe
+EDIT_ROUTES = [
+    ("GET", r"/(editor\.(js|css)|singers\.js)"),
+    ("GET", r"/api/editaveis"),
+    ("GET", r"/api/songs/[\w-]{11}/(timing|audio/guia)"),
+    ("PUT", r"/api/songs/[\w-]{11}/timing"),
+]
 # a TV vê, toca e pula; não mexe na biblioteca
 TV_ROUTES = [
-    ("GET", r"/(tv\.(html|js|css)|sync\.js|palette\.js|title\.js)"),
+    ("GET", r"/(tv\.(html|js|css)|sync\.js|singers\.js|toast\.(js|css)|palette\.js|title\.js|lane\.js|score\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
     ("GET", r"/api/(songs|queue|status|room)"),
-    ("GET", r"/api/songs/[\w-]{11}/(timing|audio/(tv|guia))"),
+    ("GET", r"/api/songs/[\w-]{11}/(timing|melody|art|audio/(tv|apoio|guia))"),
     ("POST", r"/api/room"),
     ("DELETE", r"/api/queue/[\w-]+"),
 ]
@@ -98,7 +106,15 @@ def is_tv(text: str, key: str | None) -> bool:
     return bool(key) and secrets.compare_digest(text.encode(), tv_key(key).encode())
 
 
-def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None, tv_secret: str | None = None):
+def brought_by(library, id: str) -> str:
+    """Aparelho que trouxe a música. Fica num arquivo à parte: a ficha vai para a TV e o computador."""
+    try:
+        return (library.dir(id) / "dono").read_text()
+    except OSError:
+        return ""
+
+
+def add_gate(app: FastAPI, library, lan, invite: Invite, key: str | None = None, tv_secret: str | None = None):
     searches = defaultdict(deque)
 
     def denied(message="leia o QR code de novo", status=403):
@@ -118,7 +134,9 @@ def add_gate(app: FastAPI, lan, invite: Invite, key: str | None = None, tv_secre
             else:
                 if not lan or not invite.matches(request.cookies.get("sessao", "")):
                     return denied()
-                if not listed(GUEST_ROUTES):
+                song = re.match(r"/api/songs/([\w-]{11})/", path)
+                own = not song or brought_by(library, song[1]) == request.client.host
+                if not listed(GUEST_ROUTES) and not (listed(EDIT_ROUTES) and own):
                     return denied("só no computador do karaokê")
                 # o convidado é o aparelho na rede: cookie dá para inventar, o IP não
                 request.state.owner = request.client.host
@@ -137,7 +155,8 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
         # sem ponte, quem responde é o próprio computador
         on = jobs.online() if hasattr(jobs, "online") else True
         if request.state.owner:
-            return {"computer": on} | ({"screen": request.state.screen} if request.state.screen else {})
+            extra = {"screen": request.state.screen} if request.state.screen else {}
+            return {"computer": on} | extra
         return {"computer": on, "you": request.client.host}
 
     @app.get("/entrar")
@@ -180,13 +199,25 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
             invite.open()
         return room(request)
 
+    @app.get("/api/editaveis")
+    def editable(request: Request):
+        # só id e nome: o resto da ficha da música não é para convidado
+        return [{"id": s["id"], "title": s["title"]} for s in library.list()
+                if s["state"] == "pronta" and brought_by(library, s["id"]) == request.state.owner]
+
     @app.delete("/api/room")
     def close_room(request: Request):
         invite.close()
         return room(request)
 
+    def forget_ready():  # o que terminou de baixar sai da lista sozinho
+        for song_id in queue.songs():
+            if (library.get(song_id) or {}).get("state") == "pronta":
+                queue.drop_song(song_id)
+
     @app.get("/api/queue")
     def view(request: Request):
+        forget_ready()
         entries = []
         for entry in queue.view(request.state.owner, request.state.screen):
             if song := library.get(entry["song_id"]):
@@ -197,6 +228,9 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
     def enqueue(request: Request, new: NewEntry):
         owner = request.state.owner
         known = library.get(new.song_id)
+        if known and known["state"] == "pronta":
+            return {"item": None, "song_id": new.song_id, "name": new.name.strip()}
+        forget_ready()
         if owner and not known and jobs.pending() >= MAX_PREPARING:
             raise HTTPException(429, "muitas músicas preparando; espere um pouco")
         try:  # a vaga é reservada antes de baixar qualquer coisa
@@ -217,10 +251,12 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
             queue.remove(item["item"])
             raise HTTPException(422, refused)
         library.create(video | {"language": new.language, "state": "fila", "error": None, "lyrics": None, "art": None})
+        if owner:
+            (library.dir(new.song_id) / "dono").write_text(owner)
         jobs.add(new.song_id)
         return item
 
     @app.delete("/api/queue/{item}")
     def leave(request: Request, item: str):
         if not queue.remove(item, request.state.owner, request.state.screen if request.state.tv else None):
-            raise HTTPException(404, "essa não é a sua música ou já saiu da fila")
+            raise HTTPException(404, "essa não é a sua música ou ela já saiu da lista")

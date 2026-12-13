@@ -7,8 +7,8 @@ STEMS = ("instrumental", "backing", "lead")
 
 
 def make(song: Path):
-    # "tv" é a base com os vocais de apoio; "guia" soma a voz principal
-    for name, tracks in (("tv", STEMS[:2]), ("guia", STEMS)):
+    # os três modos da TV: "tv" é só a base, "apoio" soma os vocais de apoio e "guia" também a voz principal
+    for name, tracks in (("tv", STEMS[:1]), ("apoio", STEMS[:2]), ("guia", STEMS)):
         out, part = song / f"{name}.m4a", song / f"{name}.parte"
         if out.exists():
             continue

@@ -6,7 +6,7 @@ pedem músicas por QR code, e a TV toca com um app para Fire Stick. Interface em
 
 - Letra palavra por palavra, em português, inglês e japonês (com romaji)
 - Pontuação em tempo real e ajudas de treino (guia de afinação, repetir trecho)
-- Fila pelo celular, sem instalar nada
+- Pedir música nova pelo celular, sem instalar nada
 - Tela de TV controlada pelo controle remoto, com voz guia que liga e desliga
 - Três jeitos de rodar: **só o computador**, **servidor guarda e o computador processa**, ou
   **o servidor faz tudo**
@@ -67,19 +67,20 @@ fire/instalar.sh IP-DO-STICK NOME-DA-TELA
 ```
 
 Por exemplo, `fire/instalar.sh 192.168.1.50 sala`. Na primeira vez, aceite o aviso na TV e rode de
-novo. Cada tela tem a própria fila e o próprio QR code.
+novo. Cada tela tem o próprio QR code.
 
 Sem servidor, o computador precisa estar ligado com `--rede` para a TV funcionar, e de preferência
 com IP fixo no roteador: o endereço fica gravado no stick.
 
-**Controle:** setas escolhem, **OK** toca e pausa, seta direita pula, seta para cima liga a voz
-guia, **Voltar** sai.
+**Controle:** setas escolhem e **OK** toca e pausa. Durante a música, as setas dos lados voltam e
+avançam 5 segundos, a seta para cima troca entre só o instrumental, com vocais de apoio e original,
+a seta para baixo liga e desliga a linha de afinação, e **Voltar** sai.
 
 Para ver a tela de TV no navegador do próprio computador: `http://localhost:8000/tv.html?tela=sala`.
 
 ## Servidor guarda, computador processa
 
-O servidor (a "ponte") guarda as músicas e a fila e atende celulares e TVs. O computador só precisa
+O servidor (a "ponte") guarda as músicas e atende celulares e TVs. O computador só precisa
 ligar para preparar música nova ou para cantar com nota. A ponte não usa placa de vídeo e cabe em
 máquina fraca (testada num Celeron com 4 GB).
 
@@ -136,14 +137,33 @@ Este jeito ainda não foi testado num servidor com placa de vídeo de verdade.
 2. Alinha cada palavra com a voz separada.
 3. Se nenhum banco tiver a música, escreve o que ouvir. Pode errar: use **letra** para colar a certa.
 
-A separação de vozes é automática e costuma sair limpa, mas coros e gritos às vezes ficam nos vocais
-de apoio, que tocam junto com o instrumental.
+A separação de vozes é automática, com uma segunda passada para tirar o que sobra no instrumental.
+Coros e vocais de apoio ficam desligados junto com a voz guia; no computador há um controle para
+ouvi-los.
+
+## Trocar a capa
+
+No computador, **capa** troca a imagem de fundo da música por uma sua (o ideal é 1920×1080).
+
+## Corrigir a letra
+
+Em uma música pronta, **corrigir** abre a letra frase por frase: dá para mudar o texto e a hora em que ela
+entra e sai (digitando, em passos de 0,1 s ou tocando com folga e apertando **aqui**; o ▶ toca exatamente
+o trecho marcado), criar e apagar
+frases.
+
+## Cores por cantor
+
+No editor da letra (**corrigir**), cada frase tem seis bolinhas de cor em "Canta". Uma bolinha pinta a
+frase com a cor de quem a canta; duas ou mais misturam as cores num degradê, para quem canta junto.
+Sem nenhuma bolinha, a frase fica com a cor padrão. Aparece no PC e na TV.
 
 ## Segurança
 
 Feito para rede de casa, em HTTP sem criptografia: não exponha à internet. Convidado do QR só busca,
-pede e tira o próprio pedido (o código vence em 6 horas e pode ser desligado). A TV só vê, toca e
-pula. Apagar, renomear e trocar letra, só no computador do karaokê.
+pede e tira o próprio pedido (o código vence em 6 horas e pode ser desligado). A TV só vê e
+toca. Apagar, renomear e trocar letra, só no computador do karaokê. Pelo celular, cada um corrige só a
+letra das músicas novas que ele mesmo mandou.
 
 ## Desenvolvimento
 

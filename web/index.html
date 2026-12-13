@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Karaokê</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="toast.css">
   <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="editor.css">
 </head>
 <body>
-  <p id="msg" role="status"></p>
 
   <main id="library">
     <div id="wash" aria-hidden="true"></div>
@@ -42,19 +43,12 @@
           <ul id="results"></ul>
         </div>
       </div>
-      <div id="line">
-        <div class="head">
-          <h2>A seguir</h2>
-          <label>quem pede aqui <input id="singer" maxlength="30" placeholder="Anfitrião"></label>
-        </div>
-        <ol id="queue"></ol>
-      </div>
     </section>
 
     <div id="invite" popover>
       <strong>Peça sua música pelo celular</strong>
       <figure>
-        <img id="qr" alt="QR code para entrar na fila">
+        <img id="qr" alt="QR code para pedir música">
         <figcaption id="qrNote"></figcaption>
       </figure>
       <button id="qrToggle" type="button"></button>
@@ -91,7 +85,6 @@
         <button id="openAids">Ajustes</button>
       </div>
     </header>
-    <div data-aid="guia"><canvas id="lane" aria-hidden="true"></canvas></div>
     <div data-aid="ponteiro">
       <div id="meter" hidden>
         <div id="track"><span id="needle"></span></div>
@@ -100,15 +93,13 @@
     </div>
     <div id="words">
       <p id="count" aria-live="polite" data-aid="contagem"></p>
-      <p id="current"></p>
-      <p id="next" data-aid="proxima"></p>
+      <div id="roll"></div>
     </div>
     <ol id="marks" hidden></ol>
     <div id="status">
-      <p id="upnext"></p>
-      <button id="startNext" class="solid" hidden>Começar</button>
       <output id="score" data-aid="nota"></output>
     </div>
+    <div data-aid="guia"><canvas id="lane" aria-hidden="true"></canvas></div>
     <footer class="chrome" id="controls">
       <div class="row">
         <button id="play" class="solid">Tocar</button>
@@ -124,7 +115,7 @@
       </div>
       <div class="row" data-aid="volumes">
         <label>Instrumental <input type="range" data-track="instrumental" min="0" max="1" step="0.05" value="1"></label>
-        <label>Backing <input type="range" data-track="backing" min="0" max="1" step="0.05" value="1"></label>
+        <label>Vocais de apoio <input type="range" data-track="backing" min="0" max="1" step="0.05" value="0"></label>
         <label>Voz original <input type="range" data-track="lead" min="0" max="1" step="0.05" value="0"></label>
       </div>
       <div class="row" data-aid="sincronia">
@@ -140,7 +131,7 @@
         <button type="button" data-preset="cantar">Só cantar</button>
         <button type="button" data-preset="treino">Treino</button>
       </div>
-      <label><input type="checkbox" data-key="guia"> Guia de tom</label>
+      <label><input type="checkbox" data-key="guia"> Linha de afinação</label>
       <label><input type="checkbox" data-key="ponteiro"> Ponteiro sobe e desce</label>
       <label><input type="checkbox" data-key="nota"> Pontuação</label>
       <label><input type="checkbox" data-key="contagem"> Contagem 3, 2, 1</label>

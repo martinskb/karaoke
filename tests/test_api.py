@@ -71,6 +71,12 @@ def test_timing_roundtrip_and_validation(env):
     assert client.put(f"/api/songs/{ID}/timing", json=timing).status_code == 200
     assert client.get(f"/api/songs/{ID}/timing").json()["offset"] == 0.5
     assert client.put(f"/api/songs/{ID}/timing", json={"offset": "x"}).status_code == 422
+    # quem canta: números de 0 a 5, no máximo seis
+    line = timing["lines"][0]
+    assert client.put(f"/api/songs/{ID}/timing", json=timing | {"lines": [line | {"singers": [0, 3]}]}).status_code == 200
+    assert client.get(f"/api/songs/{ID}/timing").json()["lines"][0]["singers"] == [0, 3]
+    for bad in ([6], [-1], [0] * 7, ["x"]):
+        assert client.put(f"/api/songs/{ID}/timing", json=timing | {"lines": [line | {"singers": bad}]}).status_code == 422
 
 
 def test_new_lyrics_are_saved_and_requeued(env):

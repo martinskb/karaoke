@@ -65,16 +65,6 @@
 #line h2 { font-size: .95rem; font-weight: 400; opacity: .88; }
 #line label { font-size: .85rem; opacity: .88; }
 #line label:focus-within { opacity: 1; }
-#library #singer { width: 9rem; padding: 0 0 .1rem; border-bottom: 1px solid var(--rule); }
-#library #queue { display: flex; gap: 2.25rem; overflow-x: auto; scrollbar-width: none; min-height: 3.4rem; margin: .4rem 0 0; padding: 4px; }
-#library #queue li > span { flex: none; }
-#library #queue li { flex: none; flex-wrap: nowrap; display: flex; align-items: baseline; gap: .6rem; animation: arrive .5s var(--soft) both; }
-#queue i { font-style: normal; font-weight: 800; font-size: 1.8rem; color: var(--accent); }
-#queue b { display: block; font-size: 1.1rem; max-width: 16rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#queue small { display: block; opacity: .88; }
-#library #queue button { padding: 0 .3rem; opacity: .88; }
-#library #queue button:hover { opacity: 1; color: var(--accent); }
-#library #queue li.hint { animation: none; padding: .4rem 0; }
 
 /* o QR é um cartão de papel por cima do encarte */
 #invite { position: fixed; inset: 9dvh 4vw auto auto; width: min(19rem, 90vw); border: 0; border-radius: .5rem; padding: 1.5rem; background: #fff; color: #0b0d12; box-shadow: 0 30px 80px #000c;
@@ -87,7 +77,6 @@
 #invite figcaption { font-size: .9rem; margin-top: .5rem; }
 #library #invite button { margin-top: .75rem; text-decoration: underline; }
 
-.fly { position: fixed; z-index: 9; pointer-events: none; font-weight: 800; letter-spacing: -.03em; line-height: .95; color: var(--accent); transform-origin: 0 0; }
 ::view-transition-group(titulo) { animation-duration: .6s; animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
 
 @media (max-aspect-ratio: 1/1), (max-width: 52rem) {

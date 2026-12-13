@@ -1,3 +1,5 @@
+import { toast } from "./toast.js";
+import { editLyrics } from "./editor.js";
 import { createLane } from "./lane.js";
 import { calibrate, listMics, openMic } from "./mic.js";
 import { advice } from "./notes.js";
@@ -5,7 +7,7 @@ import { paletteFrom } from "./palette.js";
 import { createPlayer } from "./player.js";
 import { createScore, distance } from "./score.js";
 import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
-import { activeAt, cue, fill, leadIn, shiftFrom } from "./sync.js";
+import { activeAt, cue, fill, leadIn, approach, rollLines, shiftFrom } from "./sync.js";
 import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -45,12 +47,7 @@ const skeleton = (n) => Array.from({ length: n }, () =>
   el("li", { className: "skeleton", ariaHidden: "true" }, el("i", { className: "cover" }), el("span", {}, el("b"), el("small"))));
 const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-let messageTimer;
-function say(text) {
-  $("#msg").textContent = text;
-  clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => ($("#msg").textContent = ""), 6000);
-}
+const say = (text, options) => toast(text, options);
 addEventListener("unhandledrejection", (event) => say(event.reason?.message ?? "Algo deu errado"));
 
 async function api(path, method = "GET", body) {
@@ -146,10 +143,10 @@ function actionsFor(song) {
   const quiet = (label, action) => Object.assign(button(label, action), { className: "quiet" });
   const actions = [];
   if (song.state === "pronta") actions.push(Object.assign(button("Cantar", () => sing(song)), { className: "fill" }));
-  actions.push(quiet("pôr na fila", () => enqueue(song)));
   if (song.state === "erro") actions.push(quiet("tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
   if (IDLE.includes(song.state)) {
-    actions.push(quiet("letra", () => openLyrics(song)), quiet("renomear", async () => {
+    if (song.state === "pronta") actions.push(quiet("corrigir", () => editLyrics({ id: song.id, title: song.title, api })));
+    actions.push(quiet("capa", () => pickCover(song)), quiet("letra", () => openLyrics(song)), quiet("renomear", async () => {
       const title = prompt("Nome da música", song.title)?.trim();
       if (!title) return;
       await api(`songs/${song.id}/title`, "PUT", { title });
@@ -163,25 +160,28 @@ function actionsFor(song) {
   return actions;
 }
 
-async function enqueue(song) {
-  await api("queue", "POST", { song_id: song.id, name: singer(), language: song.language });
-  await refreshQueue();
-  fly($("#queue li:last-child b"));
-}
-
-// o nome voa até a fila: mostra para onde a música foi
-function fly(target) {
-  const source = $("#nowTitle");
-  if (calm || !target) return;
-  target.scrollIntoView({ block: "nearest", inline: "nearest" });
-  const from = source.getBoundingClientRect();
-  const to = target.getBoundingClientRect();
-  const size = parseFloat(getComputedStyle(source).fontSize);
-  const ghost = el("div", { className: "fly", ariaHidden: "true" }, source.textContent);
-  Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, fontSize: `${size}px` });
-  $("#library").append(ghost);
-  ghost.animate([{ transform: "none" }, { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.height / size / 1.4})`, opacity: 0.5 }],
-    { duration: 700, easing: "cubic-bezier(.6,0,.2,1)" }).onfinish = () => ghost.remove();
+// a imagem escolhida vira JPEG de no máximo 1920 de lado, antes de sair do navegador
+function pickCover(song) {
+  const input = Object.assign(document.createElement("input"), { type: "file", accept: "image/*" });
+  input.onchange = async () => {
+    try {
+      const image = await createImageBitmap(input.files[0]);
+      const scale = Math.min(1, 1920 / Math.max(image.width, image.height));
+      const canvas = new OffscreenCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#000"; // PNG com fundo transparente
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const body = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 });
+      const res = await fetch(`/api/songs/${song.id}/art`, { method: "PUT", body });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `Falhou (${res.status})`);
+      say(image.width < 1280 ? "Capa trocada. A imagem é pequena e pode ficar borrada." : "Capa trocada.");
+      await refresh();
+    } catch (error) {
+      say(error.name === "InvalidStateError" ? "Não consegui abrir essa imagem." : error.message);
+    }
+  };
+  input.click();
 }
 
 let shown = "";
@@ -263,7 +263,7 @@ function resultRow(video) {
     await refresh();
   };
   return el("li", {}, el("img", { className: "thumb", alt: "", src: ytThumb(video.id) }),
-    el("span", {}, el("b", {}, video.title), el("small", {}, `${video.channel}, ${minutes(video.duration)}`)),
+    el("span", {}, el("b", {}, video.title), el("small", {}, `${video.channel}, ${minutes(video.duration)}`, video.timed ? el("em", { className: "timed" }, " letra com tempo") : "")),
     el("span", { className: "choose" }, button("prévia", preview), button("adicionar", add)));
 }
 
@@ -282,56 +282,6 @@ addEventListener("keydown", (event) => {
   select(row.dataset.id);
   row.focus();
 });
-
-// ---------- fila ----------
-
-let queue = [];
-let shownQueue = "";
-const singer = () => $("#singer").value.trim() || "Anfitrião";
-$("#singer").value = localStorage.getItem("singer") ?? "";
-$("#singer").onchange = () => localStorage.setItem("singer", singer());
-
-async function refreshQueue() {
-  queue = await api("queue");
-  showUpNext();
-  const next = JSON.stringify(queue);
-  if (next === shownQueue) return;
-  shownQueue = next;
-  $("#queue").replaceChildren(...queue.map((entry, index) => {
-    const ready = entry.state === "pronta";
-    const row = el("li", {}, el("i", {}, String(index + 1)),
-      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, ready ? entry.name : `${entry.name}, ${STATES[entry.state].toLowerCase()}`)));
-    if (ready) row.append(button("começar", () => start(entry)));
-    const out = button("✕", () => api(`queue/${entry.item}`, "DELETE").then(refreshQueue));
-    out.ariaLabel = `Tirar ${entry.title} da fila`;
-    row.append(out);
-    return row;
-  }));
-  if (!queue.length) $("#queue").replaceChildren(el("li", { className: "hint" }, "Ninguém na fila."));
-}
-
-async function start(entry) {
-  const song = (await api("songs")).find((s) => s.id === entry.song_id);
-  if (player) leave();
-  await sing(song, entry.item);
-}
-
-const upcoming = () => queue.find((entry) => entry.item !== turn);
-
-function showUpNext() {
-  const entry = player && upcoming();
-  $("#upnext").textContent = entry ? `A seguir: ${entry.name}, ${entry.title}` : "";
-  $("#startNext").hidden = !(entry && player.ended && entry.state === "pronta");
-}
-$("#startNext").onclick = () => start(upcoming());
-
-// a música da vez terminou: sai da fila
-async function finishTurn() {
-  const done = turn;
-  turn = null; // antes do await: "Começar" pode trocar a vez enquanto apagamos
-  if (done) await api(`queue/${done}`, "DELETE").catch(() => {});
-  await refreshQueue();
-}
 
 let room = null;
 
@@ -399,12 +349,11 @@ let player, timing, songId, frame, drawn;
 let filling = []; // [span, palavra ou linha] da linha atual
 
 let loading = false;
-let turn = null; // item da fila que está tocando
 let finished = false;
 let aids = load(localStorage);
 let melody, score, mic, trail, loop, lineScore, ended, lane, colors;
 
-async function sing(song, item = null) {
+async function sing(song) {
   if (loading || player) return; // dois cliques abririam dois tocadores
   loading = true;
   say("Carregando áudio…");
@@ -416,7 +365,7 @@ async function sing(song, item = null) {
     loading = false;
   }
   [timing, player, songId, drawn] = [loaded, created, song.id, null];
-  [turn, finished] = [item, false];
+  finished = false;
   say("");
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
   score = melody && createScore(melody);
@@ -428,7 +377,7 @@ async function sing(song, item = null) {
   $("#lane").hidden = !melody;
   $("#micButton").hidden = !melody;
   $("#songTitle").textContent = song.title;
-  $("#art").style.backgroundImage = song.art ? `url(${JSON.stringify(song.art)})` : "";
+  $("#art").style.backgroundImage = song.art ? `url(${JSON.stringify(song.art.replace("600x600bb", "1200x1200bb"))})` : "";
   $("#origin").textContent = ORIGINS[timing.source];
   $("#seek").max = player.duration;
   for (const slider of document.querySelectorAll("[data-track]")) player.setVolume(slider.dataset.track, +slider.value);
@@ -444,7 +393,6 @@ function enterStage() {
     $("#library").hidden = true;
     $("#stage").hidden = false;
     applyAids();
-    showUpNext();
     wake();
     $("#play").focus();
     tick();
@@ -462,7 +410,6 @@ function leave() {
   closeMic();
   player.close();
   player = null;
-  turn = null;
   clearTimeout(idleTimer);
   $("#stage").hidden = true;
   $("#library").hidden = false;
@@ -479,11 +426,11 @@ function tick() {
   }
   $("#count").textContent = (player.waiting > 0.05 ? Math.ceil(player.waiting - 0.05) : count) ?? "";
   for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
+  if (timing.lines[next]) approach($("#roll"), next, timing.lines[next].start - (now - timing.offset));
   train(now);
   if (player.ended && !finished && loop?.b == null) {
     finished = true;
     wake();
-    finishTurn();
   }
   $("#seek").value = now;
   $("#time").textContent = `${minutes(now)} / ${minutes(player.duration)}`;
@@ -492,16 +439,7 @@ function tick() {
 }
 
 function draw(index, nextIndex) {
-  const line = timing.lines[index];
-  const items = !line ? [] : line.words.length ? line.words : [line];
-  filling = items.map((item) => [el("span", {}, item.text), item]);
-  $("#current").replaceChildren(...(line ? filling.map(([span]) => span) : ["♪"]));
-  $("#next").textContent = timing.lines[nextIndex]?.text ?? "";
-  for (const node of [$("#current"), $("#next")]) {
-    node.classList.remove("enter");
-    void node.offsetWidth; // reinicia a animação
-    node.classList.add("enter");
-  }
+  filling = rollLines($("#roll"), timing.lines, index, nextIndex);
   [...$("#marks").children].forEach((li, i) => li.classList.toggle("on", i === index));
 }
 
@@ -705,6 +643,7 @@ addEventListener("keydown", (event) => {
 function applyAids() {
   for (const node of document.querySelectorAll("[data-aid]")) node.classList.toggle("off", !aids[node.dataset.aid]);
   for (const box of document.querySelectorAll("[data-key]")) box.checked = aids[box.dataset.key];
+  $("#roll").classList.toggle("solo", !aids.proxima);
   for (const b of document.querySelectorAll("[data-preset]")) b.setAttribute("aria-pressed", presetOf(aids) === b.dataset.preset);
   if (!aids.sincronia) setMarking(false);
   if (!aids.trecho) setLoop(null);
@@ -740,8 +679,6 @@ const cached = JSON.parse(localStorage.getItem("songs") ?? "null");
 if (cached) showSongs(cached);
 else $("#songs").replaceChildren(...skeleton(5));
 refresh();
-refreshQueue();
 setInterval(() => {
   if (!$("#library").hidden) refresh();
-  refreshQueue();
 }, 2000);

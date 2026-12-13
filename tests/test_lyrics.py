@@ -1,3 +1,4 @@
+import httpx
 from karaoke import lyrics
 from karaoke.lyrics import clean_title, close_matches, parse_lrc, search_query
 
@@ -40,3 +41,24 @@ def test_cover_art_only_when_the_artist_is_the_one_asked_for(monkeypatch):
     monkeypatch.setattr(lyrics.httpx, "get", lambda *a, **k: Reply())
     assert lyrics.find_art("Beyblade Metal Fusion Opening") is None
     assert lyrics.find_art("mr dooves Beyblade") == "http://a/600x600.jpg"
+
+
+def test_video_thumbnail_is_the_largest_that_exists(monkeypatch):
+    monkeypatch.setattr(lyrics.httpx, "head", lambda url, **k: httpx.Response(200 if "hq720" in url else 404))
+    assert lyrics.video_art("abc") == "https://i.ytimg.com/vi/abc/hq720.jpg"
+    monkeypatch.setattr(lyrics.httpx, "head", lambda url, **k: (_ for _ in ()).throw(httpx.ConnectError("off")))
+    assert lyrics.video_art("abc") == "https://i.ytimg.com/vi/abc/mqdefault.jpg"
+
+
+def test_search_results_say_if_a_timed_lyric_of_the_same_length_exists(monkeypatch):
+    lyrics._timed.cache_clear()
+    banco = {"Maroon 5 Sugar": [{"synced": "[00:01.00]a", "plain": "a", "name": "x", "duration": 235}]}
+    def busca(query, timeout=20):
+        if query == "boom":
+            raise httpx.ConnectError("off")
+        return banco.get(query, [])
+    monkeypatch.setattr(lyrics, "search_lyrics", busca)
+    videos = [{"title": "Maroon 5 - Sugar", "channel": "x", "duration": 236},   # mesma duração
+              {"title": "Maroon 5 - Sugar", "channel": "x", "duration": 264},   # versão mais longa
+              {"title": "boom", "channel": "boom", "duration": 100}]
+    assert [v["timed"] for v in lyrics.mark_timed(videos)] == [True, False, None]

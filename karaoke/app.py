@@ -1,5 +1,6 @@
+import time
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
@@ -12,6 +13,7 @@ from karaoke import bridge, guest, lyrics, youtube
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 Language = Literal["pt", "en", "ja"]
+MAX_ART = 3_000_000  # a tela já manda a imagem reduzida
 Seconds = float
 
 
@@ -35,30 +37,31 @@ class NewTitle(BaseModel):
 
 
 class Word(BaseModel):
-    text: str
+    text: str = Field(max_length=300)
     start: Seconds
     end: Seconds
     probability: float
 
 
 class Line(BaseModel):
-    text: str
+    text: str = Field(max_length=300)
     start: Seconds
     end: Seconds
-    words: list[Word]
+    words: list[Word] = Field(max_length=100)
+    singers: list[Annotated[int, Field(ge=0, le=5)]] = Field(default=[], max_length=6)  # quem canta; vazio = todos
 
 
 class Timing(BaseModel):
     source: Literal["palavra", "linha", "espalhada", "ouvida"]
     offset: Seconds
-    lines: list[Line]
+    lines: list[Line] = Field(max_length=1000)
 
 
 def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret: str | None = None) -> FastAPI:
     app = FastAPI()
     invite = guest.Invite()
     tv_secret = key or tv_secret  # na ponte, a chave da TV sai da chave da casa
-    guest.add_gate(app, lan, invite, key, tv_secret)
+    guest.add_gate(app, library, lan, invite, key, tv_secret)
 
     @app.middleware("http")
     async def same_origin(request: Request, call_next):
@@ -83,7 +86,7 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
 
     @app.get("/api/search")
     def search(q: str):
-        return youtube.search(q)
+        return lyrics.mark_timed(youtube.search(q))
 
     @app.get("/api/songs")
     def songs():
@@ -115,6 +118,28 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
     def rename(id: str, new: NewTitle):
         song(id)
         library.update(id, title=new.title.strip())
+
+    @app.put("/api/songs/{id}/art")
+    async def set_art(id: str, request: Request):
+        song(id)
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_ART:
+                raise HTTPException(413, "imagem grande demais")
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise HTTPException(422, "não é uma imagem JPEG")
+        (library.dir(id) / "capa.jpg").write_bytes(data)
+        library.update(id, art=f"/api/songs/{id}/art?v={time.time_ns()}")  # endereço novo fura o cache
+
+    @app.get("/api/songs/{id}/art")
+    def get_art(id: str):
+        song(id)
+        path = library.dir(id) / "capa.jpg"
+        if not path.exists():
+            raise HTTPException(404, "sem capa própria")
+        return FileResponse(path, media_type="image/jpeg", headers={
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000"})
 
     @app.get("/api/songs/{id}/lyrics")
     def find_lyrics(id: str, q: str = ""):
@@ -153,14 +178,14 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
         return FileResponse(path, media_type="application/json")
 
     @app.get("/api/songs/{id}/audio/{track}")
-    def audio(id: str, track: Literal["instrumental", "lead", "backing", "tv", "guia"]):
+    def audio(id: str, track: Literal["instrumental", "lead", "backing", "tv", "apoio", "guia"]):
         song(id)
-        suffix, kind = ("m4a", "audio/mp4") if track in ("tv", "guia") else ("flac", "audio/flac")
+        suffix, kind = ("m4a", "audio/mp4") if track in ("tv", "apoio", "guia") else ("flac", "audio/flac")
         path = library.dir(id) / f"{track}.{suffix}"
         if not path.exists():
             raise HTTPException(404, "áudio ainda não existe")
-        # a faixa de uma música não muda: o navegador guarda e não baixa de novo
-        return FileResponse(path, media_type=kind, headers={"Cache-Control": "private, max-age=604800"})
+        # guarda por pouco tempo: a faixa só muda quando a música é refeita
+        return FileResponse(path, media_type=kind, headers={"Cache-Control": "private, max-age=600"})
 
     guest.add_routes(app, library, jobs, queue, lan, invite, tv_secret)
     if isinstance(jobs, bridge.Dispatch):

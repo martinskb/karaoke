@@ -1,4 +1,5 @@
 from karaoke import timing
+from karaoke.timing import anchor_shift, holes, speech_end, with_speech
 from karaoke.timing import pick_language
 from karaoke.timing import best_fit, choose, shifted, windows
 
@@ -110,3 +111,37 @@ def test_clear_voice_language_beats_the_default_button():
     assert pick_language({"en": 0.93, "pt": 0.02}, "pt") == "en"
     assert pick_language({"en": 0.4, "pt": 0.3}, "pt") == "pt"  # na dúvida, vale a escolha
     assert pick_language({"ru": 0.9, "en": 0.05}, "pt") == "pt"  # só as três que o app trata
+
+
+def heard(*pairs):
+    return [{"text": f" {t}", "start": float(s), "end": s + 0.4} for t, s in pairs]
+
+
+def test_finds_where_the_sung_phrase_starts_after_a_spoken_intro():
+    words = heard(("Essa", 7), ("é", 8), ("uma", 9), ("história.", 10), ("Mandei", 25), ("meu", 26), ("cadiláquio", 27))
+    assert speech_end(words, "Mandei meu Cadillac pro mecânico outro dia") == 4
+    assert speech_end(words, "Parei na contramão sem perceber") is None
+
+
+def test_speech_goes_before_the_phrase_it_was_swallowing():
+    timing = {"source": "palavra", "offset": 0.0, "lines": [{"text": "A", "start": 7}, {"text": "B", "start": 27}]}
+    found = [{"index": 0, "speech": [{"text": "fala", "start": 7}], "line": {"text": "A", "start": 25}}]
+    assert [l["text"] for l in with_speech(timing, found)["lines"]] == ["fala", "A", "B"]
+    assert with_speech(timing | {"source": "linha"}, found)["lines"] == timing["lines"]
+
+
+def test_finds_sung_stretches_the_transcription_skipped():
+    lines = [{"start": 10.0, "end": 14.0}, {"start": 20.0, "end": 22.0}]
+    voiced = [[10, 19], [20, 22.5], [30, 33]]
+    assert holes(lines, voiced) == [(14.0, 19), (30, 33)]
+    assert holes([], []) == []
+
+
+def test_shift_comes_from_where_the_words_are_heard():
+    lrc = [{"text": "I'm hurtin' baby", "start": 8.4}, {"text": "I'm broken down", "start": 10.5},
+           {"text": "I need your lovin', lovin', I need it now", "start": 12.5}, {"text": "Hey", "start": 25.0}]
+    heard = [{"text": " I'm hurting baby,", "start": 7.6}, {"text": " I'm broken down.", "start": 10.6},
+             {"text": " I need you loving, loving, I need it now.", "start": 12.2}, {"text": " Hey.", "start": 40.0}]
+    assert anchor_shift(heard, lrc) == -0.3  # a mediana; "Hey" é curto demais para valer
+    assert anchor_shift(heard[:1], lrc) is None  # uma só não basta
+    assert anchor_shift([{"text": "outra coisa qualquer", "start": 9.0}] * 3, lrc) is None

@@ -7,7 +7,7 @@ import sys
 import threading
 
 from karaoke import compact, lyrics, romaji, youtube
-from karaoke.timing import choose, shifted, spread, sung
+from karaoke.timing import choose, shifted, spread, sung, with_speech
 
 DONE = ("pronta", "sem_letra", "erro")
 log = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ class Jobs:
         for meta in self.library.list():
             # música pronta de antes: refaz só o que falta (melodia da pontuação, áudio da TV)
             old = meta["state"] == "pronta" and not all(
-                (self.library.dir(meta["id"]) / name).exists() for name in ("melody.json", "guia.m4a"))
+                (self.library.dir(meta["id"]) / name).exists() for name in ("melody.json", "apoio.m4a"))
             if meta["state"] not in DONE or old:
                 self.add(meta["id"])
         threading.Thread(target=self._loop, daemon=True).start()
@@ -98,7 +98,7 @@ class Jobs:
                     art = lyrics.find_art(query)
                 except Exception:
                     art = None  # capa é enfeite
-                lib.update(id, art=art or f"https://i.ytimg.com/vi/{id}/mqdefault.jpg")
+                lib.update(id, art=art or lyrics.video_art(id))
 
             # sincronia já feita (e talvez ajustada à mão) não é refeita
             if not lib.read_timing(id):
@@ -202,5 +202,7 @@ class Jobs:
             lrc = shifted(lrc, result.get("shift", 0.0))
             texts = [line["text"] for line in lrc]
         timing = choose(result["lines"], lrc, texts, result["voiced"])
+        if language != "ja":
+            timing = with_speech(timing, result.get("spoken", []))
         self.library.write_timing(id, romaji.apply(timing, ready) if language == "ja" else timing)
         return found

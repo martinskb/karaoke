@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, cue, leadIn, fill, shiftFrom } from "../web/sync.js";
+import { activeAt, cue, leadIn, fill, shiftFrom, nearness } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -52,4 +52,10 @@ test("música que começa cantando pede espera; com introdução, não", () => {
   assert.equal(leadIn({ offset: 0, lines: [] }), 0);
   // a contagem já foi feita antes de a música começar
   assert.equal(cue({ offset: 0, lines: [line(0.6)] }, 0.2).count, null);
+});
+
+test("a próxima frase só clareia perto da hora de entrar", () => {
+  assert.equal(nearness(5), null);
+  assert.equal(nearness(-0.1), null);
+  assert.ok(nearness(0.2) > nearness(1.5) && nearness(1.5) > 0.45);
 });

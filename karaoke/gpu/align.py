@@ -11,7 +11,7 @@ import torch
 import whisper
 
 from karaoke.romaji import has_japanese
-from karaoke.timing import best_fit, pick_language, repair, shifted, windows
+from karaoke.timing import anchor_shift, best_fit, holes, sung, pick_language, repair, shifted, speech_end, windows
 
 
 def voiced_intervals(path: Path, hop: float = 0.05) -> list:
@@ -42,6 +42,65 @@ def voice_language(model, path: str, voiced: list, chosen: str) -> str:
     return pick_language(model.detect_language(mel)[1], chosen)
 
 
+def spoken_intros(model, audio, rate: int, lrc: list, voiced: list, language: str, tmp: str) -> list:
+    """Frase marcada pelo banco sobre um trecho longo: se há fala antes do canto, separa as duas."""
+    found = []
+    for i, line in enumerate(lrc):
+        until = lrc[i + 1]["start"] if i + 1 < len(lrc) else line["end"]
+        if until - line["start"] < 10:
+            continue
+        begin = max(line["start"] - 0.4, 0)
+        clip = str(Path(tmp) / "long.wav")
+        sf.write(clip, audio[int(begin * rate):int((until + 0.1) * rate)], rate)
+        segments = model.transcribe(clip, language=language, condition_on_previous_text=False).segments
+        words = [_word(w, begin) for s in segments for w in s.words]
+        k = speech_end(words, line["text"])
+        if not k:
+            continue
+        sung_at = words[k]["start"]
+        # só vale se houve mesmo voz antes (em solo instrumental o que "se ouve" é invenção)
+        if sum(max(0, min(e, sung_at) - max(s, line["start"])) for s, e in voiced) < 4:
+            continue
+        speech, used = [], 0
+        for segment in segments:
+            part = words[used:min(used + len(segment.words), k)]
+            used += len(segment.words)
+            if part:
+                speech.append({"text": "".join(w["text"] for w in part).strip(),
+                               "start": part[0]["start"], "end": part[-1]["end"], "words": part})
+        sf.write(clip, audio[int((sung_at - 0.2) * rate):int((until + 0.1) * rate)], rate)
+        again = model.align(clip, line["text"], language=language, regroup=False)
+        sung = [_word(w, sung_at - 0.2) for s in again.segments for w in s.words] if again else words[k:]
+        found.append({"index": i, "speech": speech, "line": {
+            "text": line["text"], "start": sung[0]["start"], "end": sung[-1]["end"], "words": sung}})
+    return found
+
+
+def _anchored(model, lead: str, lrc: list, language: str, fallback: float) -> float:
+    audio, rate = sf.read(lead, frames=int(60 * sf.info(lead).samplerate), always_2d=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = str(Path(tmp) / "start.wav")
+        sf.write(clip, audio.mean(1), rate)
+        parts = model.transcribe(clip, language=language, condition_on_previous_text=False).segments
+    found = anchor_shift([{"text": s.text, "start": float(s.start)} for s in parts], lrc)
+    return fallback if found is None else found
+
+
+def fill_holes(model, audio, rate: int, lines: list, voiced: list, language: str, tmp: str) -> list:
+    """O modelo às vezes pula um trecho cantado: ouve cada um deles sozinho e completa."""
+    found = []
+    for start, end in holes(sung(lines, voiced), voiced):
+        begin = max(start - 0.2, 0)
+        clip = str(Path(tmp) / "hole.wav")
+        sf.write(clip, audio[int(begin * rate):int((end + 0.2) * rate)], rate)
+        for s in model.transcribe(clip, language=language, condition_on_previous_text=False).segments:
+            words = [_word(w, begin) for w in s.words]
+            # menos de meio segundo é sobra de uma frase vizinha
+            if words and s.text.strip() and words[-1]["end"] - words[0]["start"] >= 0.6:
+                found.append({"text": s.text.strip(), "start": words[0]["start"], "end": words[-1]["end"], "words": words})
+    return sorted(lines + found, key=lambda line: line["start"])
+
+
 def _word(w, offset: float = 0.0) -> dict:
     return {"text": w.word, "start": round(float(w.start) + offset, 3), "end": round(float(w.end) + offset, 3),
             "probability": float(w.probability or 0)}
@@ -55,18 +114,21 @@ def main(song: Path, language: str):
     # o modelo nasce direto na placa: passando pela RAM, só carregar pedia mais de 6 GB e o Linux matava tudo
     with torch.device(device):
         model = stable_whisper.load_model("large-v3-turbo", device=device, cpu_preload=False)
-    choice, shift, segments = None, 0.0, None
+    choice, shift, segments, heard = None, 0.0, None, False
     if anchors.exists():
         candidates = json.loads(anchors.read_text())
         choice, shift = best_fit(candidates, voiced)
+        # onde há voz não basta (música cantada o tempo todo encaixa em qualquer deslocamento): ouve o começo
+        shift = _anchored(model, lead, candidates[choice], language, shift)
         segments = windows(shifted(candidates[choice], shift), voiced)
         result = model.align_words(lead, segments, language=language, regroup=False)  # 1 segmento = 1 linha
     elif (song / "lines.txt").exists() and has_japanese((song / "lines.txt").read_text()):
         result = model.align(lead, (song / "lines.txt").read_text(), language=language, original_split=True)
     else:  # sem letra, ou texto sem tempos: transcreve
+        heard = True
         language = voice_language(model, lead, voiced, language)
         result = model.transcribe(lead, language=language, condition_on_previous_text=False)
-    lines = None
+    lines, spoken = None, []
     if result is not None:
         lines = [
             {
@@ -93,7 +155,12 @@ def main(song: Path, language: str):
                 return [_word(w, begin) for s in again.segments for w in s.words]
 
             lines = repair(lines, realign, voiced)
-    out = {"lines": lines, "voiced": voiced, "choice": choice, "shift": shift, "language": language}
+            if heard:
+                lines = fill_holes(model, audio, rate, lines, voiced, language, tmp)
+            if segments:
+                lrc = shifted(candidates[choice], shift)
+                spoken = spoken_intros(model, audio, rate, lrc, voiced, language, tmp)
+    out = {"lines": lines, "voiced": voiced, "choice": choice, "shift": shift, "language": language, "spoken": spoken}
     (song / "align.json").write_text(json.dumps(out, ensure_ascii=False))
 
 

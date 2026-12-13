@@ -46,3 +46,5 @@ li img { width: 6rem; aspect-ratio: 16/9; object-fit: cover; border-radius: .25r
 @keyframes breathe { to { opacity: .35; } }
 @media (min-width: 40rem) { body { max-width: 34rem; margin-inline: auto; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.timed { color: var(--accent); font-style: normal; font-weight: 600; }

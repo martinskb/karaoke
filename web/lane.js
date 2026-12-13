@@ -1,69 +1,102 @@
-// Pílulas: cada nota do original é um bloco que se enche onde você acertou.
-import { toNotes } from "./notes.js";
+// Onda de afinação da voz original, discreta, junto da barra de progresso: uma curva só, sem cortes,
+// mais clara onde se canta. Com microfone, o que passou acende onde você acertou.
 import { distance } from "./score.js";
 
 const BEFORE = 2;
 const AFTER = 4;
-const THICK = 16;
+const BREATH = 0.35; // pausa menor que isso conta como canto
+const SOFT = 0.12; // segundos de alisamento para cada lado
 
-export function createLane(canvas, melody) {
-  const notes = toNotes(melody);
-  // altura fixa por música, para as notas não pularem enquanto rolam
-  const pitches = notes.map((n) => n.note).sort((a, b) => a - b);
-  const low = (pitches[Math.floor(pitches.length * 0.02)] ?? 54) - 3;
-  const high = (pitches[Math.floor(pitches.length * 0.98)] ?? 66) + 3;
+// a curva inteira, calculada uma vez por música: { notes: altura por quadro, sung: se há canto ali }
+export function curve({ hop, midi }) {
+  const voiced = midi.flatMap((v, i) => (v === null ? [] : [i]));
+  const notes = new Array(midi.length).fill(voiced.length ? midi[voiced[0]] : 60);
+  const sung = new Array(midi.length).fill(false);
+  voiced.forEach((at, k) => {
+    const to = voiced[k + 1] ?? midi.length;
+    const target = midi[to] ?? midi[at];
+    const breath = to < midi.length && (to - at) * hop <= BREATH;
+    for (let i = at; i < to; i++) { // na pausa, desliza até a próxima nota
+      const u = (i - at) / (to - at);
+      notes[i] = midi[at] + (target - midi[at]) * u * u * (3 - 2 * u);
+      sung[i] = i === at || breath;
+    }
+  });
+  const radius = Math.max(1, Math.round(SOFT / hop));
+  const smooth = (values) => values.map((_, i) => {
+    const near = values.slice(Math.max(0, i - radius), i + radius + 1);
+    return near.reduce((a, b) => a + b) / near.length;
+  });
+  return { notes: smooth(smooth(notes)), sung };
+}
 
-  return function draw(now, { score, sung, mic, accent, accent2 }) {
-    const ratio = devicePixelRatio || 1;
+export function createLane(canvas, melody, maxRatio = 2) {
+  const { notes, sung: singing } = curve(melody);
+  // altura fixa por música, para a linha não pular enquanto rola
+  const pitches = melody.midi.filter((v) => v !== null).sort((a, b) => a - b);
+  const low = (pitches[Math.floor(pitches.length * 0.02)] ?? 54) - 1;
+  const high = (pitches[Math.floor(pitches.length * 0.98)] ?? 66) + 1;
+
+  return function draw(now, { score, sung, mic, accent }) {
+    const ratio = Math.min(devicePixelRatio || 1, maxRatio);
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    canvas.width = width * ratio;
-    canvas.height = height * ratio;
+    // só redimensiona quando muda: recriar a tela a cada quadro pesa e pisca
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+    }
     const g = canvas.getContext("2d");
-    g.scale(ratio, ratio);
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.clearRect(0, 0, width, height);
     const x = (t) => ((t - now + BEFORE) / (BEFORE + AFTER)) * width;
-    const y = (n) => height - THICK - ((Math.min(high, Math.max(low, n)) - low) / (high - low)) * (height - 2 * THICK);
-    const gradient = g.createLinearGradient(0, 0, width, 0);
-    gradient.addColorStop(0, accent);
-    gradient.addColorStop(0.6, accent2);
+    const y = (n) => height - 5 - ((Math.min(high, Math.max(low, n)) - low) / (high - low)) * (height - 10);
+    const { hop } = melody;
 
-    for (const note of notes) {
-      if (note.end < now - BEFORE || note.start > now + AFTER) continue;
-      const left = x(note.start);
-      const top = y(note.note) - THICK / 2;
-      const size = Math.max(x(note.end) - left - 2, THICK / 2);
-      g.fillStyle = "#ffffff59";
+    g.lineCap = g.lineJoin = "round";
+    // as pontas somem aos poucos, sem corte seco na borda
+    const faded = (color) => {
+      const gradient = g.createLinearGradient(0, 0, width, 0);
+      gradient.addColorStop(0, "transparent");
+      gradient.addColorStop(0.12, color);
+      gradient.addColorStop(0.85, color);
+      gradient.addColorStop(1, "transparent");
+      return gradient;
+    };
+    const stroke = (from, to, color, size) => {
+      g.strokeStyle = faded(color);
+      g.lineWidth = size;
       g.beginPath();
-      g.roundRect(left, top, size, THICK, THICK / 2);
-      g.fill();
-      if (note.start >= now) continue;
-      g.save();
-      g.clip(); // o enchimento respeita as pontas redondas
-      g.fillStyle = gradient;
-      if (!mic) {
-        g.globalAlpha = 0.55;
-        g.fillRect(left, top, x(now) - left, THICK);
-      } else {
-        for (let f = Math.round(note.start / melody.hop); f * melody.hop < Math.min(note.end, now); f++) {
-          const hit = score.hit(f);
-          if (!hit) continue;
-          g.globalAlpha = hit;
-          g.fillRect(x(f * melody.hop), top, x(melody.hop) - x(0) + 0.5, THICK);
-        }
+      for (let f = from; f <= to; f++) g.lineTo(x(f * hop), y(notes[f]));
+      g.stroke();
+    };
+    const first = Math.max(0, Math.floor((now - BEFORE) / hop));
+    const last = Math.min(notes.length - 1, Math.ceil((now + AFTER) / hop));
+    // trechos seguidos de canto ou de pausa, emendados: a linha nunca se parte
+    for (let from = first; from < last; ) {
+      let to = from + 1;
+      while (to < last && singing[to] === singing[from]) to++;
+      stroke(from, to, singing[from] ? "#ffffff80" : "#ffffff1f", singing[from] ? 2.5 : 1.5);
+      const done = Math.min(to, Math.floor(now / hop));
+      if (singing[from] && done > from) {
+        if (!mic) stroke(from, done, accent, 2.5);
+        else for (let f = from; f < done; f++) if (score.hit(f) > 0.5) stroke(f, f + 1, accent, 2.5);
       }
-      g.restore();
+      from = to;
     }
 
-    g.fillStyle = "#ffffff55";
-    g.fillRect(x(now) - 1, 0, 2, height);
-    if (sung === null) return;
+    const dot = (cy, color) => {
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(x(now), cy, 4.5, 0, 2 * Math.PI);
+      g.fill();
+    };
+    const at = Math.max(0, Math.min(notes.length - 1, Math.floor(now / hop)));
+    dot(y(notes[at] ?? (low + high) / 2), accent);
     // tua voz: um ponto na oitava da nota que está valendo
-    const target = melody.midi[Math.floor(now / melody.hop)] ?? (low + high) / 2;
-    g.shadowColor = g.fillStyle = "#fff";
-    g.shadowBlur = 16;
-    g.beginPath();
-    g.arc(x(now), y(target + distance(sung, target)), 7, 0, 2 * Math.PI);
-    g.fill();
-    g.shadowBlur = 0;
+    if (sung !== null) {
+      const target = melody.midi[at] ?? notes[at];
+      dot(y(target + distance(sung, target)), "#fff");
+    }
   };
 }

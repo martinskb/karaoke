@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Karaokê: TV</title>
   <link rel="stylesheet" href="tv.css">
+  <link rel="stylesheet" href="toast.css">
 </head>
 <body>
   <div id="art" aria-hidden="true"></div>
   <main id="home">
     <section id="pick">
       <h1 id="title">Karaokê</h1>
-      <p id="artist"></p>
+      <div id="meta"><p id="artist"></p><output id="place"></output></div>
       <ul id="list"></ul>
     </section>
     <aside>
@@ -20,23 +21,35 @@
         <img id="qr" alt="QR code para pedir música">
         <figcaption>Aponte a câmera, no mesmo Wi-&#8288;Fi.</figcaption>
       </figure>
-      <h2>A seguir</h2>
-      <ol id="queue"></ol>
+      <section id="downloading" hidden>
+        <h2>Baixando</h2>
+        <ol id="queue"></ol>
+      </section>
     </aside>
   </main>
   <main id="stage" hidden>
-    <header><b id="songTitle"></b><span id="upnext"></span></header>
+    <header>
+      <b id="songTitle"></b>
+      <span id="badges">
+        <span id="paused" hidden aria-label="Pausado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg></span>
+        <span id="voice" data-n="1" aria-hidden="true"><i></i><i></i><i></i></span>
+      </span>
+    </header>
     <div id="words">
       <p id="count" aria-live="off"></p>
-      <p id="current"></p>
-      <p id="next"></p>
+      <div id="roll"></div>
     </div>
+    <canvas id="lane" aria-hidden="true"></canvas>
     <div id="progress"><i></i></div>
-    <p id="keys">OK pausa, seta direita pula, seta para cima liga a voz guia, voltar sai</p>
-    <p id="paused" hidden>Pausado</p>
+    <ul id="keys" aria-label="Controles">
+      <li><kbd>OK</kbd> pausa</li>
+      <li><kbd class="left"></kbd><kbd class="right"></kbd> 5 s</li>
+      <li><kbd class="up"></kbd> voz</li>
+      <li><kbd class="down"></kbd> notas</li>
+      <li><kbd>Voltar</kbd> sai</li>
+    </ul>
   </main>
-  <p id="msg" role="status"></p>
-  <p id="off" role="status" hidden>O computador está desligado. As músicas prontas tocam; pedido novo espera ele ligar.</p>
+  <p id="off" role="status" hidden><i></i>O computador está desligado. As músicas prontas tocam; pedido novo espera ele ligar.</p>
   <audio preload="auto"></audio>
   <audio preload="auto"></audio>
   <script type="module" src="tv.js"></script>

@@ -1,4 +1,6 @@
 import re
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 
 import httpx
 
@@ -32,8 +34,8 @@ def parse_lrc(lrc: str) -> list:
     return [{"text": text, "start": t, "end": end, "words": []} for (t, text), end in zip(marks, ends) if text]
 
 
-def search_lyrics(query: str) -> list:
-    r = httpx.get("https://lrclib.net/api/search", params={"q": query}, headers=HEADERS, timeout=20)
+def search_lyrics(query: str, timeout: float = 20) -> list:
+    r = httpx.get("https://lrclib.net/api/search", params={"q": query}, headers=HEADERS, timeout=timeout)
     r.raise_for_status()
     return [
         {
@@ -61,3 +63,31 @@ def find_art(query: str):
         if re.search(rf"(?i)(?<!\w){re.escape(hit['artistName'])}(?!\w)", query):
             return hit["artworkUrl100"].replace("100x100", "600x600")
     return None
+
+
+def video_art(id: str) -> str:
+    """Miniatura do vídeo na maior resolução que existir; nem todo vídeo tem as grandes."""
+    base = f"https://i.ytimg.com/vi/{id}"
+    for name in ("maxresdefault", "hq720", "sddefault"):
+        try:
+            if httpx.head(f"{base}/{name}.jpg", headers=HEADERS, timeout=10).status_code == 200:
+                return f"{base}/{name}.jpg"
+        except httpx.HTTPError:
+            break
+    return f"{base}/mqdefault.jpg"
+
+
+@lru_cache(maxsize=512)
+def _timed(query: str, duration: float) -> bool:
+    return bool(close_matches(search_lyrics(query, timeout=6), duration))
+
+
+def mark_timed(videos: list) -> list:
+    """Cada resultado da busca ganha "timed": há letra com tempo e a mesma duração? (None: não deu para saber)"""
+    def one(video):
+        try:
+            return video | {"timed": _timed(search_query(video["title"], video["channel"]), video["duration"])}
+        except Exception:  # banco fora do ar não atrapalha a busca
+            return video | {"timed": None}
+    with ThreadPoolExecutor(5) as pool:
+        return list(pool.map(one, videos))

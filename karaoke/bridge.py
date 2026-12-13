@@ -11,7 +11,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-FILES = ("instrumental.flac", "lead.flac", "backing.flac", "melody.json", "timing.json", "tv.m4a", "guia.m4a")
+FILES = ("instrumental.flac", "lead.flac", "backing.flac", "melody.json", "timing.json", "tv.m4a", "apoio.m4a", "guia.m4a")
 MAX_BYTES = 200 * 1024 * 1024
 DONE = ("pronta", "sem_letra", "erro")
 
@@ -56,7 +56,7 @@ class Dispatch:
     def start(self):
         for meta in self.library.list():
             # música pronta de antes da TV: volta ao computador só para ganhar o áudio leve
-            old = meta["state"] == "pronta" and not (self.library.dir(meta["id"]) / "guia.m4a").exists()
+            old = meta["state"] == "pronta" and not (self.library.dir(meta["id"]) / "apoio.m4a").exists()
             if meta["state"] not in DONE or old:
                 self.add(meta["id"])
                 if old:  # só enfeite: não conta no limite nem passa na frente de pedido
