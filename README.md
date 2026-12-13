@@ -1,4 +1,4 @@
-# Karaokê
+# Lá em casa
 
 Karaokê caseiro a partir de vídeos do YouTube. Escolha uma música: o computador separa as vozes,
 sincroniza a letra e toca. Com o microfone ligado, ele dá nota enquanto você canta. Os celulares

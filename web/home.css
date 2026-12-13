@@ -1,9 +1,9 @@
 /* Encarte aberto: a mesma tela do player antes do play.
    A cor vem da capa, o nome é o desenho e "Cantar" enche como a letra. */
-#library { --hue: 45; --accent: hsl(45 100% 65%); --paper: #fff; --rule: #ffffff26; --soft: cubic-bezier(.22, 1, .36, 1);
+#library { --hue: 168; --accent: hsl(43 100% 71%); --paper: #fff; --rule: #ffffff26; --soft: cubic-bezier(.22, 1, .36, 1);
   position: relative; isolation: isolate; height: 100dvh; overflow: hidden; color: var(--paper);
   display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-#wash { position: absolute; inset: 0; z-index: -1; background: #0b0c10; }
+#wash { position: absolute; inset: 0; z-index: -1; background: #101614; }
 #wash > div { position: absolute; inset: 0; animation: wash .9s ease both; }
 #wash i { position: absolute; inset: 0; }
 #wash .tint { background: radial-gradient(120% 100% at 20% 0%, hsl(var(--hue) 55% 22%), hsl(var(--hue) 60% 5%) 75%); }
@@ -103,3 +103,5 @@
 #lyrics .lang { border: 0; padding: 0; gap: 1.25rem; }
 #lyrics .lang label { padding: .4rem 0; border-radius: 0; }
 #lyrics .lang label:has(:checked) { background: none; color: var(--accent); text-decoration: underline; text-underline-offset: .35em; }
+.brand { display: flex; align-items: center; gap: .6rem; margin: 0 0 1.2rem; font-size: 1.05rem; font-weight: 800; letter-spacing: -.01em; }
+.brand img { border-radius: 22%; }

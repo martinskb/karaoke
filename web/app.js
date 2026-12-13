@@ -11,7 +11,7 @@ import { activeAt, cue, fill, leadIn, approach, rollLines, shiftFrom } from "./s
 import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
-const DEFAULT_COLORS = { accent: "hsl(45 100% 65%)", accent2: "hsl(330 95% 72%)" };
+const DEFAULT_COLORS = { accent: "hsl(43 100% 71%)", accent2: "hsl(330 95% 72%)", hue: 168 };
 const STATES = {
   fila: "Esperando o computador preparar", baixando: "Baixando", separando: "Separando a voz", alinhando: "Sincronizando a letra", analisando: "Lendo a melodia",
   sem_letra: "Sem letra", pronta: "Pronta", erro: "Erro",
@@ -127,7 +127,7 @@ async function paint(song) {
   shownArt = art;
   const found = (art && (await paletteFrom(art))) || DEFAULT_COLORS;
   if (art !== shownArt) return;
-  const hue = found.accent.match(/\d+/)[0];
+  const hue = found.hue ?? found.accent.match(/\d+/)[0];
   $("#library").style.setProperty("--accent", found.accent);
   document.documentElement.style.setProperty("--hue", hue); // as janelas (letra) seguem a mesma cor
   const layer = el("div", {}, el("i", { className: "tint" }), el("i", { className: "art" }));
@@ -505,7 +505,7 @@ function setColors(found) {
   colors = found ?? DEFAULT_COLORS;
   $("#stage").style.setProperty("--accent", colors.accent);
   $("#stage").style.setProperty("--accent2", colors.accent2);
-  $("#stage").style.setProperty("--hue", colors.accent.match(/\d+/)[0]);
+  $("#stage").style.setProperty("--hue", (colors.hue ?? colors.accent.match(/\d+/)[0]));
 }
 
 function train(now) {

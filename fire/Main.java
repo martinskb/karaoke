@@ -34,7 +34,7 @@ public class Main extends Activity {
         }
 
         web = new WebView(this);
-        web.setBackgroundColor(0xff0b0c10);
+        web.setBackgroundColor(0xff101614);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -78,7 +78,7 @@ public class Main extends Activity {
     }
 
     private void message(String text) {
-        web.loadDataWithBaseURL(null, "<body style='background:#0b0c10;color:#fff;font:6vh sans-serif;padding:10vh'>" + text,
+        web.loadDataWithBaseURL(null, "<body style='background:#101614;color:#fff;font:6vh sans-serif;padding:10vh'>" + text,
                 "text/html", "utf-8", null);
     }
 

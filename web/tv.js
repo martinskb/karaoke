@@ -68,9 +68,9 @@ async function paint(art) {
   $("#art").style.backgroundImage = art ? `url(${JSON.stringify(art.replace("600x600bb", "1200x1200bb"))})` : "";
   const found = art && (await paletteFrom(art));
   if (art !== painted) return;
-  const accent = found?.accent ?? "hsl(45 100% 65%)";
+  const accent = found?.accent ?? "hsl(43 100% 71%)";
   document.documentElement.style.setProperty("--accent", accent);
-  document.documentElement.style.setProperty("--hue", accent.match(/\d+/)[0]);
+  document.documentElement.style.setProperty("--hue", found ? accent.match(/\d+/)[0] : "168");
 }
 
 function feature(song) {
@@ -290,7 +290,7 @@ function tick(stamp) {
   const shownCount = String(count ?? "");
   if (!waiting && $("#count").textContent !== shownCount) $("#count").textContent = shownCount;
   if (notesOn && now.lane && !lite) {
-    const accent = document.documentElement.style.getPropertyValue("--accent") || "hsl(45 100% 65%)";
+    const accent = document.documentElement.style.getPropertyValue("--accent") || "hsl(43 100% 71%)";
     now.lane(t, { sung: null, mic: false, accent });
   }
   for (const [span, item] of now.filling) span.style.setProperty("--p", `${fill(item, t - now.timing.offset) * 100}%`);
@@ -394,6 +394,8 @@ document.onkeydown = (event) => {
   if (!event.repeat || event.key.startsWith("Arrow") && !now) action();
 };
 
-setInterval(() => refresh().catch((error) => say(error.message, { error: true })), 4000);
-refresh().catch((error) => say(error.message));
+// fetch sem rede dá "Failed to fetch": em português e sem alarde
+const why = (error) => (error instanceof TypeError ? "Sem contato com o karaokê. Tentando de novo…" : error.message);
+setInterval(() => refresh().catch((error) => say(why(error), { error: true })), 4000);
+refresh().catch((error) => say(why(error)));
 tick();

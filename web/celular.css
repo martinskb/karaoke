@@ -1,10 +1,10 @@
 /* Encarte aberto no bolso: a capa de quem está na vez pinta a tela. */
 @font-face { font-family: Encarte; src: url(fonts/bricolage.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
-:root { --hue: 30; --accent: hsl(45 100% 65%); --paper: #fff; --rule: #ffffff26; --soft: cubic-bezier(.22, 1, .36, 1); }
+:root { --hue: 168; --accent: hsl(43 100% 71%); --paper: #fff; --rule: #ffffff26; --soft: cubic-bezier(.22, 1, .36, 1); }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 body { min-height: 100dvh; padding: 2rem 1.25rem calc(5rem + env(safe-area-inset-bottom)); color: var(--paper); font: 1rem/1.4 Encarte, system-ui, sans-serif;
-  background: radial-gradient(130% 70% at 20% 0%, hsl(var(--hue) 55% 22%), hsl(var(--hue) 60% 5%) 75%) fixed, #0b0c10; }
+  background: radial-gradient(130% 70% at 20% 0%, hsl(var(--hue) 55% 22%), hsl(var(--hue) 60% 5%) 75%) fixed, #101614; }
 #art { position: fixed; inset: 0 0 45% 0; z-index: -1; background: center / cover; opacity: .35; mask-image: radial-gradient(100% 90% at 60% 10%, #000 20%, transparent 80%); transition: background-image .8s; }
 h1 { font-size: clamp(2.6rem, 14vw, 4rem); line-height: .95; letter-spacing: -.03em; font-weight: 800; text-wrap: balance; overflow-wrap: anywhere; }
 h2 { margin-top: 2.5rem; padding-top: .9rem; border-top: 3px double var(--rule); font-size: .95rem; font-weight: 400; opacity: .88; }
@@ -48,3 +48,7 @@ li img { width: 6rem; aspect-ratio: 16/9; object-fit: cover; border-radius: .25r
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 .timed { color: var(--accent); font-style: normal; font-weight: 600; }
+.brand { display: flex; align-items: center; gap: .6rem; margin: 0 0 1.4rem; font-size: 1.1rem; font-weight: 800; letter-spacing: -.01em; }
+.brand img { border-radius: 22%; }
+#room header { flex-wrap: wrap; }
+#room header .brand { flex-basis: 100%; margin-bottom: .6rem; }
