@@ -143,14 +143,41 @@ def spread(texts: list, voiced: list) -> list:
     return lines
 
 
+def fit_to_voice(lines: list, voiced: list) -> list:
+    """Linha só com a hora do LRC (sem palavras): o preenchimento acompanha o canto, não a pausa até a próxima linha."""
+    result = []
+    for i, line in enumerate(lines):
+        words = line["text"].split()
+        limit = lines[i + 1]["start"] if i + 1 < len(lines) else line["end"]
+        low = line["start"] - 0.3
+        spans = [(max(s, low), min(e, limit)) for s, e in voiced if min(e, limit) - max(s, low) >= 0.1]
+        if line["words"] or not words or not spans:
+            result.append(line)
+            continue
+        total, chars = sum(e - s for s, e in spans), sum(len(w) for w in words)
+        def at(pos: float) -> float:  # tempo cantado -> hora, pulando as pausas
+            for s, e in spans:
+                if pos <= e - s + 1e-9:
+                    return round(s + pos, 3)
+                pos -= e - s
+            return spans[-1][1]
+        done, timed = 0, []
+        for k, word in enumerate(words):
+            begin = at(total * done / chars)
+            done += len(word)
+            timed.append({"text": (" " if k else "") + word, "start": begin, "end": at(total * done / chars), "probability": 1})
+        result.append(line | {"start": timed[0]["start"], "end": timed[-1]["end"], "words": timed})
+    return result
+
+
 def choose(aligned, lrc, texts: list, voiced: list) -> dict:
     if merged := _merge(aligned, lrc, texts):
         source, lines = "palavra", merged
     elif lrc:
         source, lines = "linha", lrc
     else:
-        source, lines = "espalhada", spread(texts, voiced)
-    return {"source": source, "offset": 0.0, "lines": lines}
+        return {"source": "espalhada", "offset": 0.0, "lines": spread(texts, voiced)}
+    return {"source": source, "offset": 0.0, "lines": fit_to_voice(lines, voiced)}
 
 
 def pick_language(probs: dict, chosen: str) -> str:

@@ -145,3 +145,16 @@ def test_shift_comes_from_where_the_words_are_heard():
     assert anchor_shift(heard, lrc) == -0.3  # a mediana; "Hey" é curto demais para valer
     assert anchor_shift(heard[:1], lrc) is None  # uma só não basta
     assert anchor_shift([{"text": "outra coisa qualquer", "start": 9.0}] * 3, lrc) is None
+
+
+def test_line_without_words_follows_the_voice_not_the_pause():
+    lrc = [{"text": "um dois três", "start": 10.0, "end": 20.0, "words": []},
+           {"text": "quatro", "start": 20.0, "end": 25.0, "words": []}]
+    got = timing.fit_to_voice(lrc, [(10.1, 12.1), (20.0, 21.0)])
+    first = got[0]
+    assert [w["text"] for w in first["words"]] == ["um", " dois", " três"]
+    assert first["start"] == 10.1 and first["end"] == 12.1  # a pausa até 20 s não conta
+    assert first["words"][0]["end"] <= first["words"][1]["start"] + 1e-9
+    assert timing.fit_to_voice(lrc, []) == lrc  # sem voz medida, fica como veio
+    keep = [line("a", 10)]
+    assert timing.fit_to_voice(keep, [(10.0, 11.0)]) == keep  # quem já tem palavras não muda
