@@ -200,3 +200,66 @@ def delete_line(timing: dict, line_index=None, old_text=None) -> tuple[dict, dic
     return new, {"found": True, "deleted": {"index": index, "text": gone["text"], "start": gone["start"],
                                               "end": gone["end"], "words": len(gone["words"])},
                  "lines_before": len(lines), "lines_after": len(new["lines"])}
+
+
+# Cantores do app (web/singers.js): 0 = "cor 1", 1 = "cor 2", 2 = "cor 3". A API aceita 0 a 5, mas só 0..2 têm cor.
+SINGER_COUNT = 3
+
+
+def parse_singer(value) -> list | None:
+    """Valor do app para o campo `singers`: lista ordenada e sem repetição; None = limpar."""
+    if value is None or value == []:
+        return None
+    items = value if isinstance(value, list) else [value]
+    if not items or len(items) > SINGER_COUNT:
+        raise EditError(f"singer precisa ter de 1 a {SINGER_COUNT} cantores")
+    for item in items:
+        if isinstance(item, bool) or not isinstance(item, int) or not 0 <= item < SINGER_COUNT:
+            raise EditError(f"singer {item!r} inválido: use 0, 1 ou 2 (ou null para limpar)")
+    return sorted(set(items))
+
+
+def set_singers(timing: dict, assignments: list) -> tuple[dict, dict]:
+    """Muda só o campo `singers` das linhas pedidas. Itens inválidos são recusados; os válidos valem."""
+    lines = timing["lines"]
+    new = copy.deepcopy(timing)
+    report = {"applied": [], "rejected": [], "unchanged_lines": [], "changed_lines": []}
+    for number, item in enumerate(assignments):
+        try:
+            if not isinstance(item, dict) or "singer" not in item:
+                raise EditError("cada item precisa de 'singer' (use null para limpar)")
+            single, start, stop = item.get("line_index"), item.get("from_index"), item.get("to_index")
+            if single is not None and (start is not None or stop is not None):
+                raise EditError("use line_index OU from_index e to_index, não os dois")
+            if single is not None:
+                start = stop = single
+            if start is None or stop is None:
+                raise EditError("informe line_index, ou from_index e to_index")
+            for value in (start, stop):
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise EditError("os índices precisam ser números inteiros")
+            if not 0 <= start <= stop < len(lines):
+                raise EditError(f"índices fora do intervalo 0..{len(lines) - 1} (ou from_index > to_index)")
+            singers = parse_singer(item["singer"])
+        except EditError as error:
+            report["rejected"].append({"item": number, "request": item if isinstance(item, dict) else str(item), "reason": str(error)})
+            continue
+        for index in range(start, stop + 1):
+            line, before = new["lines"][index], new["lines"][index].get("singers")
+            if singers is None:
+                line.pop("singers", None)
+            else:
+                line["singers"] = list(singers)
+            if (before or None) == singers:
+                if index not in report["unchanged_lines"]:
+                    report["unchanged_lines"].append(index)
+            else:
+                report["changed_lines"] = [c for c in report["changed_lines"] if c["index"] != index]
+                report["changed_lines"].append({"index": index, "text": line["text"], "singers_before": before,
+                                                "singers_after": singers})
+        report["applied"].append({"item": number, "lines": [start, stop], "singers": singers})
+    for before, after in zip(lines, new["lines"]):
+        if {k: v for k, v in before.items() if k != "singers"} != {k: v for k, v in after.items() if k != "singers"}:
+            raise EditError("verificação falhou: algo além de 'singers' mudou")
+    report["changed_lines"].sort(key=lambda c: c["index"])
+    return new, report

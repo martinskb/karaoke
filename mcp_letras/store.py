@@ -140,7 +140,8 @@ class Store:
         return {
             "id": song_id, "source": timing.get("source"), "offset": timing.get("offset"),
             "lines": [{"index": i, "text": line.get("text"), "start": line.get("start"), "end": line.get("end"),
-                       "words": line.get("words", [])} for i, line in enumerate(timing["lines"])],
+                       "singers": line.get("singers"), "words": line.get("words", [])}
+                      for i, line in enumerate(timing["lines"])],
         }
 
     def update_timing_text(self, song_id: str, replacements: list, dry_run: bool = False) -> dict:
@@ -195,6 +196,22 @@ class Store:
             report["timing_changed"] = True
         report["note"] = ("Só uma linha da letra foi removida do timing.json; as outras linhas mantêm os tempos "
                           "(os índices depois dela diminuem em 1). Nenhum arquivo foi apagado e nenhum realinhamento foi pedido.")
+        return report
+
+    def set_line_singer(self, song_id: str, assignments: list, dry_run: bool = False) -> dict:
+        if not isinstance(assignments, list) or not assignments or len(assignments) > 200:
+            raise StoreError("informe de 1 a 200 itens em assignments")
+        folder, timing = self._timing_for_edit(song_id)
+        try:
+            new, report = timing_edit.set_singers(timing, assignments)
+        except (timing_edit.EditError, KeyError, TypeError) as error:
+            raise StoreError(f"nada foi gravado: {error}")
+        report.update(id=song_id, timing_changed=False, backup=None, dry_run=bool(dry_run))
+        if report["changed_lines"] and not dry_run:
+            report["backup"] = self._save(folder, "timing.json", new).name
+            report["timing_changed"] = True
+        report["note"] = ("Só o campo 'singers' das linhas foi mexido; texto, start, end, probability e palavras ficaram iguais. "
+                          "Nenhum realinhamento foi pedido.")
         return report
 
     def update_lyrics(self, song_id: str, plain: str, synced: str | None = None) -> dict:

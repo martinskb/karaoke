@@ -89,6 +89,22 @@ def build_mcp(store: Store) -> MCPServer:
         except StoreError as error:
             raise ValueError(str(error))
 
+    @mcp.tool()
+    def set_line_singer(song_id: str, assignments: list[dict], dry_run: bool = False) -> dict:
+        """Define quem canta cada linha (cor da letra) no timing.json, mudando SÓ o campo 'singers'.
+
+        assignments: lista de {"line_index": N, "singer": X} ou {"from_index": A, "to_index": B, "singer": X}
+        (índices de read_timing; from/to inclusivos). Valores de singer, os mesmos do app:
+          0 = "cor 1" (azul #4da3ff sem capa), 1 = "cor 2" (vermelho #ff5c6c), 2 = "cor 3" (verde #4fdc84).
+          Com capa, as 3 cores saem das cores principais dela. O app não tem masculino/feminino: é só o número.
+          Lista = vários cantores na mesma linha, em degradê na ordem crescente, ex. [0, 1] = cor 1 e cor 2 juntas.
+          null (ou []) = limpa a cor da linha. Itens inválidos são recusados e listados em 'rejected'; os válidos valem.
+        Faz backup .bak e não muda texto, tempos nem palavras. dry_run=true só mostra o que mudaria."""
+        try:
+            return store.set_line_singer(song_id, assignments, dry_run)
+        except StoreError as error:
+            raise ValueError(str(error))
+
     return mcp
 
 
