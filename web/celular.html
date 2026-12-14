@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="celular.css">
   <link rel="stylesheet" href="editor.css">
 </head>
-<body>
+<body data-tab="pedir">
   <div id="art" aria-hidden="true"></div>
   <p id="msg" role="status"></p>
   <form id="who">
@@ -22,31 +22,51 @@
     <button class="fill">Entrar</button>
   </form>
   <main id="room" hidden>
-    <header>
+    <header class="top">
       <p class="brand"><img src="icone.svg" alt="" width="28" height="28"><b>Lá em casa</b></p>
-      <h1 id="hello"></h1>
-      <button id="rename" class="quiet">trocar nome</button>
+      <button id="rename" class="avatar" aria-label="Trocar de nome"><span id="initial"></span></button>
     </header>
     <p id="off" role="status" hidden>O computador do karaokê está desligado. Pode pedir: o que já está pronto vale, e música nova é preparada quando ele ligar.</p>
-    <form id="search" role="search">
-      <input name="q" required placeholder="Que música?" aria-label="Nome da música ou link do YouTube" enterkeyhint="search">
-      <fieldset class="lang">
-        <legend class="hidden">Idioma da letra</legend>
-        <label><input type="radio" name="language" value="pt" checked> português</label>
-        <label><input type="radio" name="language" value="en"> inglês</label>
-        <label><input type="radio" name="language" value="ja"> japonês</label>
-      </fieldset>
-      <button class="fill">Buscar</button>
-    </form>
-    <ul id="results"></ul>
-    <section id="downloading" hidden>
-      <h2>Baixando</h2>
+
+    <section id="pedir" class="tab">
+      <h1 id="hello"></h1>
+      <form id="search" role="search">
+        <label class="field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          <input name="q" required placeholder="Nome da música ou link" aria-label="Nome da música ou link do YouTube" enterkeyhint="search" autocomplete="off">
+        </label>
+        <fieldset class="lang">
+          <legend class="hidden">Idioma da letra</legend>
+          <label><input type="radio" name="language" value="pt" checked><span>Português</span></label>
+          <label><input type="radio" name="language" value="en"><span>Inglês</span></label>
+          <label><input type="radio" name="language" value="ja"><span>Japonês</span></label>
+        </fieldset>
+        <button class="fill">Buscar</button>
+      </form>
+      <ul id="results"></ul>
+    </section>
+
+    <section id="fila" class="tab">
+      <h2>Na fila</h2>
       <ol id="queue"></ol>
+      <p class="empty" id="queueEmpty">Nada sendo preparado agora. Peça uma música na aba Pedir.</p>
     </section>
-    <section id="fix" hidden>
-      <h2>Corrigir a letra de uma música</h2>
+
+    <section id="letras" class="tab">
+      <h2>Corrigir a letra</h2>
+      <label class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="filter" type="search" placeholder="Filtrar as músicas" aria-label="Filtrar as músicas" autocomplete="off">
+      </label>
       <ul id="fixable"></ul>
+      <p class="empty" id="fixEmpty">Nenhuma música pronta ainda.</p>
     </section>
+
+    <nav id="tabs" aria-label="Seções">
+      <button data-go="pedir" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Pedir</button>
+      <button data-go="fila"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>Fila<i id="badge" hidden></i></button>
+      <button data-go="letras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg>Letras</button>
+    </nav>
   </main>
   <script type="module" src="celular.js"></script>
 </body>

@@ -15,3 +15,24 @@
 #editor .who span { min-width: 3rem; opacity: .75; }
 #editor .dot { width: 2rem; min-height: 2rem; height: 2rem; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--dot); opacity: .45; }
 #editor .dot[aria-pressed="true"] { opacity: 1; border-color: #fff; }
+
+/* celular: o editor ocupa a tela toda, com cabeçalho fixo e cartões por frase */
+@media (max-width: 40rem) {
+  #editor { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0 .9rem calc(1rem + env(safe-area-inset-bottom)); border-radius: 0; background: #101614; color: #f4f1ea; }
+  #editor header { flex-wrap: nowrap; padding: calc(.7rem + env(safe-area-inset-top)) 0 .7rem; background: #101614; border-bottom: 1px solid #ffffff1a; }
+  #editor h2 { min-width: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #editor header button { flex: none; min-height: 2.5rem; padding: 0 1rem; font-weight: 700; }
+  #editor header button:nth-of-type(1) { background: #ffd66b; border-color: #ffd66b; color: #1c1606; }
+  #editor [role="status"]:not(:empty) { margin: .6rem 0 0; padding: .6rem .8rem; border-radius: .7rem; background: #ffd66b1f; font-size: .9rem; }
+  #editor ol { display: grid; gap: .6rem; margin-top: .8rem; }
+  #editor li { padding: .7rem; border: 1px solid #ffffff1a; border-radius: 1rem; background: #ffffff0e; }
+  #editor li.sel { border-color: #ffd66b88; }
+  #editor input { padding: .7rem .8rem; border-radius: .7rem; font-size: 1rem; }
+  #editor li div:first-child input { font-size: 1.05rem; font-weight: 600; }
+  #editor button { min-height: 2.75rem; min-width: 2.75rem; }
+  #editor .dot { width: 2.4rem; height: 2.4rem; min-height: 2.4rem; }
+  #editor .timing { padding-top: .5rem; border-top: 1px solid #ffffff14; }
+  #editor .timing span { min-width: 2.6rem; }
+  #editor .timing button { padding: 0 .65rem; min-width: 2.5rem; font-size: .9rem; }
+  #editor input.time { width: 4.8rem; padding: .6rem .5rem; }
+}

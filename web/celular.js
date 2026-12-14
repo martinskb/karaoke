@@ -42,7 +42,8 @@ function enter() {
   $("#who").hidden = Boolean(name);
   $("#room").hidden = !name;
   if (name) {
-    $("#hello").textContent = `Oi, ${name}`;
+    $("#hello").textContent = `Oi, ${name}. Que música?`;
+    $("#initial").textContent = name[0].toUpperCase();
     refresh();
   }
 }
@@ -67,13 +68,14 @@ $("#search").onsubmit = async (event) => {
     found = await api(`search?q=${encodeURIComponent(q)}`);
   } finally {
     $("#results").replaceChildren(...found.map((video) => {
-      const add = el("button", { type: "button" }, "baixar");
+      const add = el("button", { type: "button" }, "Baixar");
       add.onclick = async () => {
         add.disabled = true;
         try {
           const { item } = await api("queue", "POST", { song_id: video.id, name: localStorage.getItem("name"), language });
           $("#results").replaceChildren();
           say(item === null ? "Essa já está pronta. É só escolher na TV." : "Baixando. Quando terminar, aparece na TV.");
+          if (item !== null) go("fila");
           await refresh();
         } finally {
           add.disabled = false;
@@ -97,22 +99,36 @@ async function paint(art) {
   document.documentElement.style.setProperty("--hue", found.accent.match(/\d+/)[0]);
 }
 
+// abas: pedir, fila e letras
+function go(tab) {
+  document.body.dataset.tab = tab;
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.go === tab)));
+  scrollTo(0, 0);
+}
+document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => go(b.dataset.go)));
 let shown = "";
 // todas as músicas prontas; o editor só é carregado na hora
-let fixable = "";
+let fixable = "", songsToFix = [];
+function listFixable() {
+  const term = $("#filter").value.trim().toLowerCase();
+  const shownSongs = songsToFix.filter(({ title }) => title.toLowerCase().includes(term));
+  $("#fixEmpty").hidden = shownSongs.length > 0;
+  $("#fixEmpty").textContent = songsToFix.length ? "Nenhuma música com esse nome." : "Nenhuma música pronta ainda.";
+  $("#fixable").replaceChildren(...shownSongs.map(({ id, title }) => {
+    const open = el("button", { type: "button", className: "quiet" }, "Corrigir");
+    open.onclick = async () => (await import("./editor.js")).editLyrics({ id, title, api }).catch((e) => say(e.message, true));
+    return el("li", {}, el("span", {}, el("b", {}, shortTitle(title))), open);
+  }));
+}
+$("#filter").oninput = listFixable;
 async function showFixable() {
   const songs = await api("editaveis");
   const next = JSON.stringify(songs);
   if (next === fixable) return;
   fixable = next;
-  $("#fix").hidden = !songs.length;
-  $("#fixable").replaceChildren(...songs.map(({ id, title }) => {
-    const open = el("button", { type: "button", className: "quiet" }, "corrigir");
-    open.onclick = async () => (await import("./editor.js")).editLyrics({ id, title, api }).catch((e) => say(e.message, true));
-    return el("li", {}, el("span", {}, el("b", {}, shortTitle(title))), open);
-  }));
+  songsToFix = songs;
+  listFixable();
 }
-
 async function refresh() {
   if ($("#room").hidden) return;
   const [queue, { computer }] = await Promise.all([api("queue"), api("status")]);
@@ -124,16 +140,21 @@ async function refresh() {
   paint(queue[0]?.art);
   $("#queue").replaceChildren(...queue.map((entry) => {
     const who = entry.mine ? "você" : entry.name;
+    const text = !computer && !DONE.includes(entry.state) ? "espera o computador ligar" : STATES[entry.state] ?? entry.state;
+    const kind = entry.state === "pronta" ? "done" : ["erro", "sem_letra"].includes(entry.state) ? "bad" : "";
     const row = el("li", {},
-      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who}, ${!computer && !DONE.includes(entry.state) ? "espera o computador ligar" : STATES[entry.state] ?? entry.state}`)));
+      el("img", { className: "cover", alt: "", src: entry.art || "icone.svg" }),
+      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who} · `, el("span", { className: `chip ${kind}` }, text))));
     if (entry.mine) {
-      const out = el("button", { type: "button", className: "quiet" }, "tirar");
+      const out = el("button", { type: "button", className: "quiet" }, "Tirar");
       out.onclick = () => api(`queue/${entry.item}`, "DELETE").then(refresh);
       row.append(out);
     }
     return row;
   }));
-  $("#downloading").hidden = !queue.length;
+  $("#queueEmpty").hidden = queue.length > 0;
+  $("#badge").hidden = !queue.length;
+  $("#badge").textContent = queue.length;
 }
 
 enter();
