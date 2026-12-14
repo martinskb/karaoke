@@ -71,7 +71,7 @@ async function paint(art) {
   const found = art && (await paletteFrom(art));
   if (art !== painted) return;
   // cores dos cantores tiradas da capa (usadas só nos visuais novos, que definem --singer-N)
-  (found?.hues ?? [210, 350, 140, 45, 275, 25]).forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
+  (found?.hues ?? [210, 350, 140]).forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
   // a marca fica: âmbar de abajur nos destaques; a capa tinge o verde (matiz) e o brilho
   document.documentElement.style.setProperty("--hue", found ? found.accent.match(/\d+/)[0] : "168");
 }

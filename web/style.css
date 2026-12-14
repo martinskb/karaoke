@@ -116,3 +116,6 @@ header button { white-space: nowrap; }
 }
 
 .timed { color: var(--accent); font-style: normal; font-weight: 600; }
+
+/* cores dos cantores: matizes da capa (app.js), claras para ler sobre o fundo escuro */
+:root { --singer-0: hsl(var(--sh0, 210) 90% 66%); --singer-1: hsl(var(--sh1, 350) 90% 66%); --singer-2: hsl(var(--sh2, 140) 90% 66%); }

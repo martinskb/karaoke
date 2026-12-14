@@ -11,7 +11,7 @@ import { activeAt, cue, fill, leadIn, approach, rollLines, shiftFrom } from "./s
 import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
-const DEFAULT_COLORS = { accent: "hsl(43 100% 71%)", accent2: "hsl(330 95% 72%)", hue: 168 };
+const DEFAULT_COLORS = { accent: "hsl(43 100% 71%)", accent2: "hsl(330 95% 72%)", hue: 168, hues: [210, 350, 140] };
 const STATES = {
   fila: "Esperando o computador preparar", baixando: "Baixando", separando: "Separando a voz", alinhando: "Sincronizando a letra", analisando: "Lendo a melodia",
   sem_letra: "Sem letra", pronta: "Pronta", erro: "Erro",
@@ -130,6 +130,7 @@ async function paint(song) {
   const hue = found.hue ?? found.accent.match(/\d+/)[0];
   $("#library").style.setProperty("--accent", DEFAULT_COLORS.accent);
   document.documentElement.style.setProperty("--hue", hue); // as janelas (letra) seguem a mesma cor
+  singerColors(found);
   const layer = el("div", {}, el("i", { className: "tint" }), el("i", { className: "art" }));
   layer.firstChild.style.setProperty("--hue", hue);
   if (art) layer.lastChild.style.backgroundImage = `url(${JSON.stringify(art.replace("600x600bb", "1200x1200bb"))})`;
@@ -503,7 +504,13 @@ function scoreLine(index) {
 }
 
 
+// as 3 cores dos cantores saem da capa (editor, letra no palco e janelas usam --singer-N)
+function singerColors(found) {
+  (found?.hues ?? DEFAULT_COLORS.hues).forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
+}
+
 function setColors(found) {
+  singerColors(found);
   const base = found ?? DEFAULT_COLORS;
   colors = { ...base, hue: base.hue ?? base.accent.match(/\d+/)[0], accent: DEFAULT_COLORS.accent }; // cor da capa só tinge; o destaque é o âmbar do abajur
   $("#stage").style.setProperty("--accent", colors.accent);

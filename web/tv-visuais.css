@@ -172,10 +172,9 @@ body[data-visual="mix-b"] #paused { background: #14403a; color: #ffd66b; }
 /* ---------- Ajustes das misturas: marca só na lista, entrada do player, cores dos cantores pela capa ---------- */
 body[data-visual="mix-a"] #mark, body[data-visual="mix-b"] #mark { display: none; }
 body[data-visual="mix-a"] #stage header, body[data-visual="mix-b"] #stage header { top: 4vh; }
-/* cantores: os matizes vêm da capa (--sh0..5, ver tv.js); claros no escuro, escuros no papel */
+/* cantores: os matizes vêm da capa (--sh0..2, ver tv.js); claros no escuro, escuros no papel */
 body[data-visual="mix-a"], body[data-visual="mix-b"] { --sl: 66%; --ss: 92%;
-  --singer-0: hsl(var(--sh0, 210) var(--ss) var(--sl)); --singer-1: hsl(var(--sh1, 350) var(--ss) var(--sl)); --singer-2: hsl(var(--sh2, 140) var(--ss) var(--sl));
-  --singer-3: hsl(var(--sh3, 45) var(--ss) var(--sl)); --singer-4: hsl(var(--sh4, 275) var(--ss) var(--sl)); --singer-5: hsl(var(--sh5, 25) var(--ss) var(--sl)); }
+  --singer-0: hsl(var(--sh0, 210) var(--ss) var(--sl)); --singer-1: hsl(var(--sh1, 350) var(--ss) var(--sl)); --singer-2: hsl(var(--sh2, 140) var(--ss) var(--sl)); }
 body[data-visual="mix-b"].playing { --sl: 38%; --ss: 90%; --tint-mix: #5f716c; }
 /* entrada: só opacidade e deslocamento (o que o stick desenha de graça); a capa chega um instante depois */
 @keyframes entra { from { opacity: 0; transform: translate3d(0, 2.5vh, 0); } }

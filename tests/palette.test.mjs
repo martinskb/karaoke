@@ -1,3 +1,4 @@
+import { singerHues } from "../web/palette.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { palette } from "../web/palette.js";
@@ -14,4 +15,14 @@ test("pega as duas cores fortes da capa, claras o bastante para ler", () => {
 
 test("capa sem cor não define paleta", () => {
   assert.equal(palette(pixels([100, 128, 128, 128], [50, 0, 0, 0])), null);
+});
+
+test("três cantores: as cores da capa, distintas entre si", () => {
+  const gap = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+  for (const ranked of [[], [120], [10, 20, 200], [300, 100, 40, 200]]) {
+    const hues = singerHues(ranked);
+    assert.equal(hues.length, 3);
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(gap(hues[i], hues[j]) >= 50, `${ranked} ${i}/${j}`);
+  }
+  assert.deepEqual(singerHues([300, 100, 40]).slice(0, 3), [300, 100, 40]); // capa colorida: usa as dela
 });

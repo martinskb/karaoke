@@ -88,3 +88,6 @@ body:not(.playing) #toast { top: auto; bottom: 5vh; }
 .lite #roll ol { transition: transform .3s ease !important; }
 #brand { display: flex; align-items: center; gap: 1.4vh; margin-bottom: 2vh; font-size: 3vh; font-weight: 800; letter-spacing: -.01em; }
 #brand img { width: 4.6vh; height: 4.6vh; border-radius: 22%; }
+
+/* cores dos cantores: matizes da capa (tv.js) */
+:root { --singer-0: hsl(var(--sh0, 210) 90% 66%); --singer-1: hsl(var(--sh1, 350) 90% 66%); --singer-2: hsl(var(--sh2, 140) 90% 66%); }

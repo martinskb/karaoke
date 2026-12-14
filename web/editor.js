@@ -120,7 +120,7 @@ export async function editLyrics({ id, title, api }) {
     // quem canta: um cantor pinta a frase, mais de um mistura as cores
     const dots = SINGERS.map(({ name, color }, i) => {
       const dot = make("button", { type: "button", className: "dot", ariaLabel: `Cantor ${name}` });
-      dot.style.setProperty("--dot", color);
+      dot.style.setProperty("--dot", `var(--singer-${i}, ${color})`);
       const paint = () => dot.setAttribute("aria-pressed", String(row.singers.includes(i)));
       dot.onclick = () => {
         row.singers = row.singers.includes(i) ? row.singers.filter((n) => n !== i) : [...row.singers, i].sort();

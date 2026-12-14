@@ -1,12 +1,9 @@
 // Quem canta cada frase: um número por cantor, o mesmo no editor, no PC e na TV.
 export const SINGERS = [
-  { name: "azul", color: "#4da3ff" },
-  { name: "vermelho", color: "#ff5c6c" },
-  { name: "verde", color: "#4fdc84" },
-  { name: "amarelo", color: "#ffd23f" },
-  { name: "roxo", color: "#b57bff" },
-  { name: "laranja", color: "#ff9a3c" },
-];
+  { name: "cor 1", color: "#4da3ff" },
+  { name: "cor 2", color: "#ff5c6c" },
+  { name: "cor 3", color: "#4fdc84" },
+]; // as cores de verdade vêm da capa (--singer-N, ver singerHues em palette.js); estas valem sem capa
 
 // Cor numa posição da frase (0 = começo, 1 = fim): um cantor pinta tudo, vários viram degradê.
 export function colorAt(singers, t) {
