@@ -147,14 +147,36 @@ def test_shift_comes_from_where_the_words_are_heard():
     assert anchor_shift([{"text": "outra coisa qualquer", "start": 9.0}] * 3, lrc) is None
 
 
-def test_line_without_words_follows_the_voice_not_the_pause():
+def test_tidy_line_without_words_follows_the_voice_not_the_pause():
     lrc = [{"text": "um dois três", "start": 10.0, "end": 20.0, "words": []},
            {"text": "quatro", "start": 20.0, "end": 25.0, "words": []}]
-    got = timing.fit_to_voice(lrc, [(10.1, 12.1), (20.0, 21.0)])
+    got = timing.tidy(lrc, [(10.1, 12.1), (20.0, 21.0)])
     first = got[0]
     assert [w["text"] for w in first["words"]] == ["um", " dois", " três"]
     assert first["start"] == 10.1 and first["end"] == 12.1  # a pausa até 20 s não conta
     assert first["words"][0]["end"] <= first["words"][1]["start"] + 1e-9
-    assert timing.fit_to_voice(lrc, []) == lrc  # sem voz medida, fica como veio
+    assert timing.tidy(lrc, []) == lrc  # sem voz medida, fica como veio
     keep = [line("a", 10)]
-    assert timing.fit_to_voice(keep, [(10.0, 11.0)]) == keep  # quem já tem palavras não muda
+    assert timing.tidy(keep, [(10.0, 11.0)]) == keep  # quem já tem palavras não muda
+
+
+def test_tidy_shrinks_words_over_silence_and_squashed_lines_follow_the_voice():
+    stretched = {"text": "a b", "start": 10.0, "end": 16.0, "words": [
+        {"text": "a", "start": 10.0, "end": 10.5, "probability": 1},
+        {"text": " b", "start": 10.5, "end": 16.0, "probability": 1}]}  # "b" atravessa 4 s de silêncio
+    got = timing.tidy([stretched], [(10.0, 11.0), (15.5, 16.0)])[0]["words"]
+    assert got[1]["end"] <= 16.0 and got[1]["start"] >= got[0]["end"]
+    assert got[1]["end"] - got[1]["start"] < 1.6
+    crushed = {"text": "x y z", "start": 30.0, "end": 30.0, "words": [
+        {"text": w, "start": 30.0, "end": 30.0, "probability": 1} for w in ("x", " y", " z")]}
+    nxt = {"text": "fim", "start": 34.0, "end": 36.0, "words": []}
+    done = timing.tidy([crushed, nxt], [(30.0, 33.0)])[0]
+    assert done["words"][0]["end"] > done["words"][0]["start"] and done["end"] == 33.0
+
+
+def test_backing_vocals_in_parentheses_leave_the_lines():
+    lines = [{"text": "main", "start": 1.0, "end": 3.0, "words": []}, {"text": "(oh yeah)", "start": 2.5, "end": 3.0, "words": []},
+             {"text": "next", "start": 4.0, "end": 5.0, "words": []}]
+    assert [l["text"] for l in timing.without_backing(lines)] == ["main", "next"]
+    allp = [{"text": "(a)", "start": 1.0, "end": 2.0, "words": []}, {"text": "(b)", "start": 2.0, "end": 3.0, "words": []}]
+    assert timing.without_backing(allp) == allp  # letra toda entre parênteses não some

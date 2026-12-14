@@ -7,7 +7,7 @@ import sys
 import threading
 
 from karaoke import compact, lyrics, romaji, youtube
-from karaoke.timing import choose, shifted, spread, sung, with_speech
+from karaoke.timing import choose, shifted, spread, sung, tidy, with_speech
 
 DONE = ("pronta", "sem_letra", "erro")
 log = logging.getLogger(__name__)
@@ -152,7 +152,7 @@ class Jobs:
         heard = sung(result["lines"] or [], result["voiced"])
         if not heard:
             return False
-        timing = {"source": "ouvida", "offset": 0.0, "lines": heard}
+        timing = {"source": "ouvida", "offset": 0.0, "lines": tidy(heard, result["voiced"])}
         self.library.write_timing(id, romaji.apply(timing, None) if language == "ja" else timing)
         return True
 

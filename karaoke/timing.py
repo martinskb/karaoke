@@ -143,31 +143,65 @@ def spread(texts: list, voiced: list) -> list:
     return lines
 
 
-def fit_to_voice(lines: list, voiced: list) -> list:
-    """Linha só com a hora do LRC (sem palavras): o preenchimento acompanha o canto, não a pausa até a próxima linha."""
-    result = []
+def _trim(word: dict, voiced: list) -> dict:
+    """Palavra esticada por cima de um silêncio: fica só onde há voz."""
+    start, end = word["start"], word["end"]
+    if end - start < 0.3:
+        return word
+    spans = [(max(s, start), min(e, end)) for s, e in voiced if min(e, end) - max(s, start) >= 0.05]
+    if not spans or sum(e - s for s, e in spans) >= 0.5 * (end - start):
+        return word
+    start, end = max(spans, key=lambda span: span[1] - span[0])  # onde ela é de fato cantada
+    return word | {"start": start, "end": end}
+
+
+def tidy(lines: list, voiced: list) -> list:
+    """Põe os tempos das palavras no ritmo do canto: linha sem palavras ou espremida é refeita onde há voz,
+    palavra esticada por cima de silêncio é encolhida e nada fica fora de ordem."""
+    result, floor = [], 0.0
     for i, line in enumerate(lines):
-        words = line["text"].split()
+        words = line["words"]
         limit = lines[i + 1]["start"] if i + 1 < len(lines) else line["end"]
-        low = line["start"] - 0.3
+        low = max(line["start"] - 0.3, floor)
         spans = [(max(s, low), min(e, limit)) for s, e in voiced if min(e, limit) - max(s, low) >= 0.1]
-        if line["words"] or not words or not spans:
-            result.append(line)
-            continue
-        total, chars = sum(e - s for s, e in spans), sum(len(w) for w in words)
-        def at(pos: float) -> float:  # tempo cantado -> hora, pulando as pausas
-            for s, e in spans:
-                if pos <= e - s + 1e-9:
-                    return round(s + pos, 3)
-                pos -= e - s
-            return spans[-1][1]
-        done, timed = 0, []
-        for k, word in enumerate(words):
-            begin = at(total * done / chars)
-            done += len(word)
-            timed.append({"text": (" " if k else "") + word, "start": begin, "end": at(total * done / chars), "probability": 1})
-        result.append(line | {"start": timed[0]["start"], "end": timed[-1]["end"], "words": timed})
+        texts = line["text"].split()
+        if (not words or squashed(words) >= 2) and texts and spans:
+            total, chars = sum(e - s for s, e in spans), sum(len(t) for t in texts)
+
+            def at(pos: float) -> float:  # tempo cantado -> hora, pulando as pausas
+                for s, e in spans:
+                    if pos <= e - s + 1e-9:
+                        return round(s + pos, 3)
+                    pos -= e - s
+                return spans[-1][1]
+            done, words = 0, []
+            for k, text in enumerate(texts):
+                begin = at(total * done / chars)
+                done += len(text)
+                words.append({"text": (" " if k else "") + text, "start": begin, "end": at(total * done / chars), "probability": 1})
+        elif words:
+            fixed, edge = [], floor
+            for w in words:
+                w = _trim(w, voiced)
+                start = max(w["start"], edge)
+                fixed.append(w | {"start": start, "end": max(w["end"], start + 0.05)})
+                edge = fixed[-1]["end"]
+            words = fixed
+        if words and words != line["words"]:
+            line = line | {"start": words[0]["start"], "end": words[-1]["end"], "words": words}
+        result.append(line)
+        floor = line["end"]
     return result
+
+
+def without_backing(lines: list) -> list:
+    """Voz de fundo "(assim)" cantada junto da principal sai: ninguém canta as duas em sequência.
+    Se a letra inteira é assim, fica como está."""
+    def backing(line):
+        text = line["text"].strip()
+        return text.startswith("(") and text.endswith(")")
+    kept = [line for line in lines if not backing(line)]
+    return kept if len(kept) * 2 >= len(lines) else lines
 
 
 def choose(aligned, lrc, texts: list, voiced: list) -> dict:
@@ -177,7 +211,7 @@ def choose(aligned, lrc, texts: list, voiced: list) -> dict:
         source, lines = "linha", lrc
     else:
         return {"source": "espalhada", "offset": 0.0, "lines": spread(texts, voiced)}
-    return {"source": source, "offset": 0.0, "lines": fit_to_voice(lines, voiced)}
+    return {"source": source, "offset": 0.0, "lines": tidy(without_backing(lines), voiced)}
 
 
 def pick_language(probs: dict, chosen: str) -> str:
