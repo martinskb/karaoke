@@ -285,6 +285,8 @@ function tick(stamp) {
   follow();
   const t = audio.currentTime;
   const { line, next, count } = cue(now.timing, t);
+  // a letra só aparece quando a contagem começa (ou já está cantando), não desde o play
+  $("#roll").classList.toggle("wait", line < 0 && count == null);
   const key = `${line}:${next}`;
   if (key !== now.drawn) {
     now.drawn = key;

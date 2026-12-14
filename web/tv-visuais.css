@@ -205,3 +205,16 @@ body[data-visual="mix-b"] #keys kbd, body[data-visual="mix-b"] #voice { backgrou
 @keyframes desce { from { translate: -50% -115%; } }
 @keyframes sobe { from { opacity: 0; transform: translate3d(0, 3.5vh, 0); } }
 @keyframes capa-sobe { from { opacity: 0; scale: .9; rotate: -3deg; translate: 0 -44%; } }
+
+/* ---------- Letra do Papel: ponto de partida fixo, sem linhas cortadas, centrada com ou sem a linha de afinação ---------- */
+body[data-visual="mix-b"] #roll li.done, body[data-visual="mix-b"] #roll li.later,
+body[data-visual="mix-a"] #roll li.done, body[data-visual="mix-a"] #roll li.later { opacity: 0; }
+body[data-visual="mix-b"] #roll li.next, body[data-visual="mix-a"] #roll li.next { opacity: .4; }
+body[data-visual="mix-b"] #roll, body[data-visual="mix-a"] #roll { position: relative; overflow: visible; height: 3.4em; padding-top: 3.2vh; transition: opacity .7s ease; }
+body[data-visual="mix-b"] #roll.wait, body[data-visual="mix-a"] #roll.wait { opacity: 0; }
+/* a barrinha de letra do ícone, meio acesa: o lugar de onde a letra sai */
+body[data-visual="mix-b"] #roll::before, body[data-visual="mix-a"] #roll::before { content: ""; position: absolute; left: 0; top: 0; width: 9vh; height: 1.1vh; border-radius: 1vh;
+  background: linear-gradient(90deg, var(--lamp) 55%, #14403a2e 55%); }
+body[data-visual="mix-b"] #roll::before { background: linear-gradient(90deg, #14403a 55%, #14403a2e 55%); }
+body[data-visual="mix-b"] #words, body[data-visual="mix-a"] #words { justify-content: center; padding-bottom: 0; }
+body[data-visual="mix-b"] #lane[hidden], body[data-visual="mix-a"] #lane[hidden] { display: block; visibility: hidden; }
