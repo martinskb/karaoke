@@ -77,12 +77,16 @@ def spoken_intros(model, audio, rate: int, lrc: list, voiced: list, language: st
 
 
 def _anchored(model, lead: str, lrc: list, language: str, fallback: float) -> float:
-    audio, rate = sf.read(lead, frames=int(60 * sf.info(lead).samplerate), always_2d=True)
+    # ouve 60 s a partir da primeira linha da letra: com uma introdução longa (fala, skit) os primeiros 60 s não têm canto
+    begin = max(0.0, lrc[0]["start"] + fallback - 3) if lrc else 0.0
+    info = sf.info(lead)
+    audio, rate = sf.read(lead, start=int(begin * info.samplerate), frames=int(60 * info.samplerate), always_2d=True)
     with tempfile.TemporaryDirectory() as tmp:
         clip = str(Path(tmp) / "start.wav")
         sf.write(clip, audio.mean(1), rate)
         parts = model.transcribe(clip, language=language, condition_on_previous_text=False).segments
-    found = anchor_shift([{"text": s.text, "start": float(s.start)} for s in parts], lrc)
+    found = anchor_shift([{"text": s.text, "start": begin + float(s.start)} for s in parts], lrc,
+                         limit=(lrc[0]["start"] if lrc else 0) + 55)
     return fallback if found is None else found
 
 
