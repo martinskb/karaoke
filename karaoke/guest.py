@@ -24,7 +24,7 @@ GUEST_ROUTES = [
     ("POST", r"/api/queue"),
     ("DELETE", r"/api/queue/[\w-]+"),
 ]
-# corrigir letra pelo celular: só das músicas que o próprio aparelho trouxe
+# corrigir letra pelo celular: de qualquer música pronta (só com o QR valendo)
 EDIT_ROUTES = [
     ("GET", r"/(editor\.(js|css)|singers\.js)"),
     ("GET", r"/api/editaveis"),
@@ -134,9 +134,7 @@ def add_gate(app: FastAPI, library, lan, invite: Invite, key: str | None = None,
             else:
                 if not lan or not invite.matches(request.cookies.get("sessao", "")):
                     return denied()
-                song = re.match(r"/api/songs/([\w-]{11})/", path)
-                own = not song or brought_by(library, song[1]) == request.client.host
-                if not listed(GUEST_ROUTES) and not (listed(EDIT_ROUTES) and own):
+                if not listed(GUEST_ROUTES) and not listed(EDIT_ROUTES):
                     return denied("só no computador do karaokê")
                 # o convidado é o aparelho na rede: cookie dá para inventar, o IP não
                 request.state.owner = request.client.host
@@ -202,8 +200,7 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
     @app.get("/api/editaveis")
     def editable(request: Request):
         # só id e nome: o resto da ficha da música não é para convidado
-        return [{"id": s["id"], "title": s["title"]} for s in library.list()
-                if s["state"] == "pronta" and brought_by(library, s["id"]) == request.state.owner]
+        return [{"id": s["id"], "title": s["title"]} for s in library.list() if s["state"] == "pronta"]
 
     @app.delete("/api/room")
     def close_room(request: Request):

@@ -55,7 +55,7 @@ def test_without_the_session_code_nothing_opens(env, code):
 @pytest.mark.parametrize("method,path", [
     ("get", "/api/songs"), ("delete", f"/api/songs/{ID}"), ("get", f"/api/songs/{ID}/audio/lead"),
     ("get", "/docs"), ("get", "/openapi.json"), ("get", "/"), ("get", "/app.js"), ("get", "/api/room"),
-    ("get", "/fonts/../index.html"), ("put", f"/api/songs/{ID}/timing"),
+    ("get", "/fonts/../index.html"),
 ])
 def test_guest_is_denied_by_default(env, method, path):
     client, _, _, _ = env
@@ -205,7 +205,7 @@ def test_finished_download_leaves_the_list_and_frees_the_slot(env):
     assert host.get("/api/queue").json() == []
 
 
-def test_guest_edits_only_the_lyrics_of_songs_they_brought(env):
+def test_guest_edits_the_lyrics_of_any_ready_song(env):
     client, host, lib, _ = env
     mine, other = "novanovanov", ID
     lib.create(VIDEO | {"language": "pt", "state": "pronta"})  # já estava no karaokê
@@ -215,14 +215,11 @@ def test_guest_edits_only_the_lyrics_of_songs_they_brought(env):
     body = {"source": "ouvida", "offset": 0, "lines": []}
     for id in (mine, other):
         lib.write_timing(id, body)
-    assert [s["id"] for s in bia.get("/api/editaveis").json()] == [mine]
-    assert bia.put(f"/api/songs/{mine}/timing", json=body).status_code == 200
-    # pedir uma música que já existia não dá direito de editar
-    bia.post("/api/queue", json={"song_id": other, "name": "Bia"})
-    assert bia.get(f"/api/songs/{other}/timing").status_code == 403
-    assert bia.put(f"/api/songs/{other}/timing", json=body).status_code == 403
-    assert caio.get("/api/editaveis").json() == []
-    assert caio.put(f"/api/songs/{mine}/timing", json=body).status_code == 403
+    for who in (bia, caio):  # qualquer convidado com o QR valendo edita qualquer música pronta
+        assert {s["id"] for s in who.get("/api/editaveis").json()} == {mine, other}
+        for id in (mine, other):
+            assert who.get(f"/api/songs/{id}/timing").status_code == 200
+            assert who.put(f"/api/songs/{id}/timing", json=body).status_code == 200
     # continua sem poder apagar nem renomear, e o endereço de quem trouxe não aparece
     assert bia.delete(f"/api/songs/{mine}").status_code == 403
     assert "192.168.3.50" not in host.get("/api/songs").text

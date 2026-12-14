@@ -98,7 +98,7 @@ async function paint(art) {
 }
 
 let shown = "";
-// as músicas que este celular trouxe; o editor só é carregado na hora
+// todas as músicas prontas; o editor só é carregado na hora
 let fixable = "";
 async function showFixable() {
   const songs = await api("editaveis");
