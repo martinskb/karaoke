@@ -182,3 +182,26 @@ body[data-visual="mix-b"].playing { --sl: 38%; --ss: 90%; --tint-mix: #5f716c; }
 @keyframes capa-entra { from { opacity: 0; transform: translate3d(-3vh, 0, 0); } }
 body[data-visual="mix-a"] #stage:not([hidden]), body[data-visual="mix-b"] #stage:not([hidden]) { animation: entra .45s cubic-bezier(.2, .8, .2, 1) backwards; }
 body[data-visual="mix-a"] #sleeve, body[data-visual="mix-b"] #sleeve { animation: capa-entra .6s .08s cubic-bezier(.2, .8, .2, 1) backwards; }
+
+/* ---------- Papel, síntese: papel tingido pela capa + verde-garrafa da marca + âmbar do abajur ---------- */
+/* ao dar play a "luz acende": o escuro da lista clareia para o papel enquanto o abajur desce, a capa sobe e a letra aparece em seguida */
+body[data-visual="mix-b"] { transition: background-color .9s cubic-bezier(.4, 0, .2, 1); }
+body[data-visual="mix-b"].playing { --ink: hsl(var(--hue) 48% 15%); --rule: hsl(var(--hue) 40% 25% / .2); color: var(--ink); background: hsl(var(--hue) 30% 91%); }
+body[data-visual="mix-b"].playing #glow { inset: 0 36% 0 0; animation: acende 1.1s .25s ease-out backwards;
+  background: radial-gradient(55% 45% at 62% 0%, #ffd66b99, transparent 72%), radial-gradient(52% 52% at 54% 58%, hsl(var(--hue) 78% 60% / .5), transparent 72%); }
+body[data-visual="mix-b"] #sleeve { box-shadow: 1.2vh 1.2vh 0 hsl(var(--hue) 55% 24%), 2.4vh 2.4vh 0 #ffd66b; animation: capa-sobe .95s .3s cubic-bezier(.22, 1, .36, 1) backwards; }
+body[data-visual="mix-b"] #stage:not([hidden]) { animation: none; }
+body[data-visual="mix-b"].playing::after { animation: desce .85s .1s cubic-bezier(.34, 1.35, .5, 1) backwards; }
+body[data-visual="mix-b"].playing::before { animation: acende .8s .5s backwards; }
+body[data-visual="mix-b"] #words { animation: sobe .85s .55s cubic-bezier(.22, 1, .36, 1) backwards; }
+body[data-visual="mix-b"] #stage header, body[data-visual="mix-b"] #progress, body[data-visual="mix-b"] #lane { animation: acende .7s .8s backwards; }
+body[data-visual="mix-b"] #roll span { color: var(--t, hsl(var(--hue) 30% 28% / .5)); }
+body[data-visual="mix-b"] #roll li.on span { background: linear-gradient(90deg, var(--c, hsl(var(--hue) 55% 22%)) var(--p, 0%), var(--t, hsl(var(--hue) 30% 28% / .55)) var(--p, 0%));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-visual="mix-b"] #progress { background: hsl(var(--hue) 30% 30% / .16); }
+body[data-visual="mix-b"] #progress i { background: hsl(var(--hue) 55% 26%); }
+body[data-visual="mix-b"] #keys kbd, body[data-visual="mix-b"] #voice { background: hsl(var(--hue) 30% 30% / .14); }
+@keyframes acende { from { opacity: 0; } }
+@keyframes desce { from { translate: -50% -115%; } }
+@keyframes sobe { from { opacity: 0; transform: translate3d(0, 3.5vh, 0); } }
+@keyframes capa-sobe { from { opacity: 0; scale: .9; rotate: -3deg; translate: 0 -44%; } }
