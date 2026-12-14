@@ -217,3 +217,10 @@ body[data-visual="mix-b"] #roll::before, body[data-visual="mix-a"] #roll::before
 body[data-visual="mix-b"] #roll::before { background: linear-gradient(90deg, #14403a 55%, #14403a2e 55%); }
 body[data-visual="mix-b"] #words, body[data-visual="mix-a"] #words { justify-content: center; padding-bottom: 0; }
 body[data-visual="mix-b"] #lane[hidden], body[data-visual="mix-a"] #lane[hidden] { display: block; visibility: hidden; }
+
+/* troca de frase legível: a próxima já aparece na cor de quem vai cantar e clareia até a força total na entrada */
+body[data-visual="mix-b"] #roll li.next, body[data-visual="mix-a"] #roll li.next { opacity: .5; transition: opacity .2s linear; }
+body[data-visual="mix-b"] #roll li.next span { color: var(--c, var(--t, hsl(var(--hue) 30% 28% / .56))); }
+body[data-visual="mix-b"] #roll li.on, body[data-visual="mix-a"] #roll li.on { transition: opacity .5s ease; }
+body[data-visual="mix-b"] #roll li.done, body[data-visual="mix-a"] #roll li.done { transition: opacity .35s ease; }
+body[data-visual="mix-b"] #roll ol, body[data-visual="mix-a"] #roll ol { transition: transform .7s cubic-bezier(.22, 1, .36, 1); }

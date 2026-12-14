@@ -40,8 +40,8 @@ export function cue(timing, t) {
   return { line: -1, next: line + 1, count: left <= 3 && next.start + timing.offset >= 3 ? Math.ceil(left) : null };
 }
 
-// a próxima frase vai clareando nos 2 s antes de entrar
-export const nearness = (left) => (left >= 2 || left < 0 ? null : 0.45 + 0.4 * (1 - left / 2));
+// a próxima frase vai clareando nos 2,5 s antes de entrar, até chegar na força total da que está cantando
+export const nearness = (left) => (left >= 2.5 || left < 0 ? null : 0.5 + 0.5 * (1 - left / 2.5));
 
 // Letra rolando: a frase cantada sobe para o lugar e a próxima aparece abaixo.
 // O texto é montado uma vez só; trocar de frase muda apenas classes.

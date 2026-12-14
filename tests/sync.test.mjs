@@ -57,5 +57,5 @@ test("música que começa cantando pede espera; com introdução, não", () => {
 test("a próxima frase só clareia perto da hora de entrar", () => {
   assert.equal(nearness(5), null);
   assert.equal(nearness(-0.1), null);
-  assert.ok(nearness(0.2) > nearness(1.5) && nearness(1.5) > 0.45);
+  assert.ok(nearness(0.2) > nearness(1.5) && nearness(1.5) > 0.5);
 });
