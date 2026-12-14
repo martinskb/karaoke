@@ -5,16 +5,11 @@ export const SINGERS = [
   { name: "cor 3", color: "#4fdc84" },
 ]; // as cores de verdade vêm da capa (--singer-N, ver singerHues em palette.js); estas valem sem capa
 
-// Cor numa posição da frase (0 = começo, 1 = fim): um cantor pinta tudo, vários viram degradê.
-export function colorAt(singers, t) {
+// Cor da frase: um cantor pinta tudo; vários viram uma mistura única, com a mesma parte de cada um.
+export function colorAt(singers) {
   // var(--singer-N) deixa a TV trocar as cores pela capa; sem ela vale a cor fixa
   const colors = (singers ?? []).filter((i) => SINGERS[i]).map((i) => `var(--singer-${i}, ${SINGERS[i].color})`);
-  if (colors.length < 2) return colors[0] ?? null;
-  const at = Math.min(1, Math.max(0, t)) * (colors.length - 1);
-  const i = Math.floor(at);
-  if (i >= colors.length - 1) return colors.at(-1);
-  const share = at - i;
-  return share === 0 ? colors[i] : `color-mix(in srgb, ${colors[i]} ${Math.round((1 - share) * 100)}%, ${colors[i + 1]})`;
+  return colors.slice(1).reduce((mix, color, k) => `color-mix(in srgb, ${mix}, ${color} ${Math.round(100 / (k + 2))}%)`, colors[0] ?? null);
 }
 
 // a parte ainda não cantada: a mesma cor, mais apagada, para o cantado se destacar

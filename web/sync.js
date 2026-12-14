@@ -52,9 +52,9 @@ export function rollLines(box, lines, line, next) {
     box.spans = lines.map((item) => {
       const li = document.createElement("li");
       const words = item.words.length ? item.words : [item];
-      const spans = words.map((word, k) => {
+      const color = colorAt(item.singers);
+      const spans = words.map((word) => {
         const span = Object.assign(document.createElement("span"), { textContent: word.text });
-        const color = colorAt(item.singers, k / Math.max(1, words.length - 1));
         if (color) {
           span.style.setProperty("--c", color);
           span.style.setProperty("--t", tint(color));
