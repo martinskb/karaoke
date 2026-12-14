@@ -14,6 +14,12 @@ export function latencyFrom(beeps, onsets) {
   return delays.length % 2 ? delays[middle] : (delays[middle - 1] + delays[middle]) / 2;
 }
 
+// Volume mínimo para valer como voz: segue o ruído da sala (o menor volume recente) em vez de um valor fixo,
+// para o microfone baixo ou longe também ser ouvido. state = { floor }.
+export function noiseGate(state, rms) {
+  state.floor = rms < state.floor ? 0.7 * state.floor + 0.3 * rms : state.floor * 1.0003; // cai logo, sobe devagar
+  return Math.min(0.02, Math.max(0.0015, state.floor * 2.5));
+}
 export async function listMics() {
   const devices = await navigator.mediaDevices.enumerateDevices();
   return devices.filter((d) => d.kind === "audioinput").map(({ deviceId, label }) => ({ deviceId, label }));
@@ -35,15 +41,17 @@ export async function openMic(context, deviceId, onLost) {
   source.connect(analyser); // sem ligar na saída: não há retorno
   const samples = new Float32Array(analyser.fftSize);
   const fill = () => analyser.getFloatTimeDomainData(samples);
+  const rms = () => Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+  const room = { floor: 0.003 };
   return {
     deviceId: track.getSettings().deviceId,
     read() {
       fill();
-      return detectPitch(samples, context.sampleRate);
+      return detectPitch(samples, context.sampleRate, noiseGate(room, rms()));
     },
     level() {
       fill();
-      return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+      return rms();
     },
     close() {
       track.onended = null;

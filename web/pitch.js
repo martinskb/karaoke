@@ -1,9 +1,10 @@
 // YIN: acha o período em que o sinal mais se repete.
 const THRESHOLD = 0.25; // voz de verdade: 0.15 perdia notas (tests/selfcheck.mjs)
 
-export function detectPitch(samples, sampleRate) {
+// gate: volume (RMS) mínimo para valer como voz; o microfone passa o que mede do ruído da sala
+export function detectPitch(samples, sampleRate, gate = 0.003) {
   const energy = samples.reduce((sum, x) => sum + x * x, 0) / samples.length;
-  if (energy < 0.0001) return null; // RMS < 0.01
+  if (energy < gate * gate) return null;
   const minLag = Math.floor(sampleRate / 1000);
   const maxLag = Math.min(Math.ceil(sampleRate / 65), samples.length >> 1);
   const width = samples.length - maxLag;

@@ -23,10 +23,10 @@ test("sem voz no original não conta", () => {
   assert.equal(score.total(), null);
 });
 
-test("a última tentativa vence; total por intervalo; reset", () => {
+test("a melhor leitura do quadro vale (uma falha não apaga o acerto); total por intervalo; reset", () => {
   const score = createScore(melody);
-  score.add(0.01, 70);
   score.add(0.01, 60);
+  score.add(0.01, null);
   score.add(0.07, null);
   assert.equal(score.total(0, 0.04), 100);
   assert.equal(score.total(), 50);
