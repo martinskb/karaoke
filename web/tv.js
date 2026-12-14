@@ -388,7 +388,7 @@ const STAGE_KEYS = { Enter: toggle, " ": toggle, MediaPlayPause: toggle, ArrowLe
 const HOME_KEYS = { ArrowUp: () => move(-1), ArrowDown: () => move(1), ArrowRight: () => nextVisual(), ArrowLeft: () => nextVisual() };
 
 // três direções de visual para escolher: setas esquerda/direita na lista trocam (ou V); "" é o atual
-const VISUAIS = [["", "Atual"], ["abajur", "Abajur"], ["encarte", "Encarte"], ["barras", "Barras"]];
+const VISUAIS = [["", "Atual"], ["abajur", "Abajur"], ["encarte", "Encarte"], ["barras", "Barras"], ["mix-a", "Barras com Luz"], ["mix-b", "Barras com Papel"]];
 const setVisual = (v) => { document.body.dataset.visual = v; localStorage.setItem("visual", v); };
 setVisual(new URLSearchParams(location.search).get("visual") ?? localStorage.getItem("visual") ?? "");
 function nextVisual() {
@@ -399,6 +399,7 @@ function nextVisual() {
 }
 
 document.onkeydown = (event) => {
+  if (event.key === "0") return setVisual(""); // volta ao visual atual
   if (event.key === "ContextMenu" || event.keyCode === 82 || event.key === "v") return nextVisual();
   if (now) showKeys();
   const action = (now ? STAGE_KEYS : HOME_KEYS)[event.key];

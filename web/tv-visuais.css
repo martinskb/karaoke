@@ -88,3 +88,83 @@ body[data-visual="barras"] #roll { font-size: min(6.4vw, 11vh); }
 body[data-visual="barras"] #roll li { max-width: 15ch; }
 body[data-visual="barras"] #roll li.on span { background: linear-gradient(90deg, var(--c, #ffd66b) var(--p, 0%), var(--t, #fff) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 body[data-visual="barras"] #progress { height: 1.6vh; border-radius: 1vh; overflow: hidden; background: #ffffff1f; }
+
+/* ---------- Mistura: lista do C (Barras) + player juntando A e B ---------- */
+body[data-visual="mix-a"] #title { color: #ffd66b; font-size: 11vh; }
+body[data-visual="mix-a"] #list button { margin-bottom: 1vh; padding: 1.5vh 2vw; border: 0; border-radius: 1.2vh; background: #ffffff0f; }
+body[data-visual="mix-a"] #list button::before { content: ""; flex: none; align-self: center; width: 7vh; height: 1.3vh; border-radius: 1vh;
+  background: linear-gradient(90deg, #ffd66b 55%, #ffffff40 55%); }
+body[data-visual="mix-a"] #list button:focus { background: #ffd66b; color: #101614; box-shadow: none; }
+body[data-visual="mix-a"] #list button:focus::before { background: #101614; }
+body[data-visual="mix-b"] #title { color: #ffd66b; font-size: 11vh; }
+body[data-visual="mix-b"] #list button { margin-bottom: 1vh; padding: 1.5vh 2vw; border: 0; border-radius: 1.2vh; background: #ffffff0f; }
+body[data-visual="mix-b"] #list button::before { content: ""; flex: none; align-self: center; width: 7vh; height: 1.3vh; border-radius: 1vh;
+  background: linear-gradient(90deg, #ffd66b 55%, #ffffff40 55%); }
+body[data-visual="mix-b"] #list button:focus { background: #ffd66b; color: #101614; box-shadow: none; }
+body[data-visual="mix-b"] #list button:focus::before { background: #101614; }
+body[data-visual^="mix"] #glow { display: none; }
+body[data-visual="mix-a"]:not(.playing) #glow, body[data-visual="mix-b"]:not(.playing) #glow { display: block; opacity: 1; background: radial-gradient(40% 55% at 78% 45%, hsl(var(--hue) 70% 40% / .45), transparent 70%); }
+body[data-visual="mix-a"], body[data-visual="mix-b"] { --lamp: #ffd66b; background: #101614; }
+body[data-visual="mix-a"] #art, body[data-visual="mix-b"] #art, body[data-visual="mix-a"] #stage::before, body[data-visual="mix-b"] #stage::before { display: none; }
+
+body[data-visual="mix-a"].playing { background: radial-gradient(70% 55% at 22% 118%, hsl(var(--hue) 55% 24% / .9), transparent 70%), linear-gradient(#0d1210, #101614 60%, #14403a); }
+body[data-visual="mix-a"].playing #glow { display: block; opacity: 1; background: linear-gradient(#ffd66b40, #ffd66b12 60%, transparent 95%); clip-path: polygon(17% 0, 27% 0, 74% 100%, -22% 100%); }
+body[data-visual="mix-a"].playing::before { content: ""; position: fixed; z-index: 0; top: 0; left: calc(8vw + 25vh); width: 20vh; height: 5vh; translate: -50% 0; background: #ffd66b; clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%); }
+body[data-visual="mix-a"] #stage { padding-left: calc(8vw + 50vh + 5vw); padding-right: 5vw; }
+body[data-visual="mix-a"] #stage header { position: fixed; top: 6vh; left: calc(8vw + 50vh + 5vw); right: 5vw; }
+body[data-visual="mix-a"] #mark { position: fixed; top: 2.4vh; left: 3vw; z-index: 1; }
+body[data-visual="mix-a"] #sleeve { left: 8vw; right: auto; top: 54%; translate: 0 -50%; width: 50vh; rotate: 0deg; outline: 0; border-radius: .3vh; box-shadow: 1.4vh 1.4vh 0 #ffd66b; }
+body[data-visual="mix-a"] #roll { font-size: min(4.8vw, 9vh); }
+body[data-visual="mix-a"] #roll li { max-width: 18ch; }
+body[data-visual="mix-a"] #progress { height: 1.4vh; border-radius: 1vh; overflow: hidden; background: #ffffff1f; }
+body[data-visual="mix-a"] #songTitle { color: #ffd66b; font-weight: 800; opacity: 1; text-align: left; max-width: none; }
+
+
+body[data-visual="mix-b"].playing { color: #14403a; --rule: #14403a2b; background: #f2eee6; }
+body[data-visual="mix-b"].playing #glow { display: block; opacity: 1; inset: 0 40% 40% 0; background: radial-gradient(60% 70% at 55% 0%, #ffd66b88, transparent 72%); }
+body[data-visual="mix-b"].playing::before { content: ""; position: fixed; z-index: 0; inset: 0 auto 0 0; width: 2.6vw; background: #14403a; box-shadow: inset -.7vw 0 #ffd66b; }
+body[data-visual="mix-b"].playing::after { content: ""; position: fixed; z-index: 0; top: 0; left: calc(8vw + 28vh); width: 20vh; height: 5vh; translate: -50% 0; background: #14403a; clip-path: polygon(10% 0, 90% 0, 100% 100%, 0 100%); }
+
+body[data-visual="encarte"] #art, body[data-visual="encarte"] #glow, body[data-visual="encarte"] #stage::before { display: none; }
+body[data-visual="encarte"] #stage { padding-left: calc(8vw + 56vh + 5vw); padding-right: 5vw; }
+body[data-visual="encarte"] #sleeve { left: 8vw; right: auto; top: 50%; translate: 0 -50%; width: 56vh; rotate: 0deg; outline: 0; border-radius: .3vh;
+  box-shadow: 1.6vh 1.6vh 0 #14403a; }
+body[data-visual="encarte"] #stage header { position: fixed; top: 4vh; left: calc(8vw + 56vh + 5vw); right: 5vw; }
+body[data-visual="encarte"] #roll { font-size: min(4.6vw, 9vh); }
+body[data-visual="encarte"] #roll li { max-width: 20ch; opacity: .35; }
+body[data-visual="encarte"] #roll li.on { opacity: 1; }
+body[data-visual="encarte"] #roll li.on span { background: linear-gradient(90deg, var(--c, #14403a) var(--p, 0%), var(--t, #14403a66) var(--p, 0%));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-visual="encarte"] #roll span { color: var(--t, #14403a); }
+body[data-visual="encarte"] #lane { opacity: .5; filter: brightness(.55) saturate(1.6); }
+body[data-visual="encarte"] #progress { background: #14403a26; height: 1vh; }
+body[data-visual="encarte"] #progress i { background: #14403a; }
+body[data-visual="encarte"] #voice { background: #14403a1f; }
+body[data-visual="encarte"] #voice i { background: #14403a40; }
+body[data-visual="encarte"] #voice[data-n="1"] i:nth-child(-n+1), body[data-visual="encarte"] #voice[data-n="2"] i:nth-child(-n+2), body[data-visual="encarte"] #voice[data-n="3"] i { background: #14403a; }
+body[data-visual="encarte"] #keys kbd { background: #14403a1f; box-shadow: none; }
+body[data-visual="encarte"] #keys kbd.left::before { border-right-color: #14403a; }
+body[data-visual="encarte"] #keys kbd.right::before { border-left-color: #14403a; }
+body[data-visual="encarte"] #keys kbd.up::before { border-bottom-color: #14403a; }
+body[data-visual="encarte"] #keys kbd.down::before { border-top-color: #14403a; }
+body[data-visual="encarte"] #paused { background: #14403a; color: #ffd66b; }
+body[data-visual="mix-b"] #roll li.on span { background: linear-gradient(90deg, var(--c, #14403a) var(--p, 0%), var(--t, #14403a66) var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+body[data-visual="mix-b"] #stage { padding-left: calc(8vw + 56vh + 5vw); padding-right: 5vw; }
+body[data-visual="mix-b"] #sleeve { left: 8vw; right: auto; top: 50%; translate: 0 -50%; width: 56vh; rotate: 0deg; outline: 0; border-radius: .3vh;
+  box-shadow: 1.6vh 1.6vh 0 #14403a; }
+body[data-visual="mix-b"] #stage header { position: fixed; top: 4vh; left: calc(8vw + 56vh + 5vw); right: 5vw; }
+body[data-visual="mix-b"] #roll { font-size: min(4.6vw, 9vh); }
+body[data-visual="mix-b"] #roll li { max-width: 20ch; opacity: .35; }
+body[data-visual="mix-b"] #roll li.on { opacity: 1; }
+body[data-visual="mix-b"] #roll li.on span { background: linear-gradient(90deg, var(--c, #14403a) var(--p, 0%), var(--t, #14403a66) var(--p, 0%));
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+body[data-visual="mix-b"] #roll span { color: var(--t, #14403a); }
+body[data-visual="mix-b"] #lane { opacity: .5; filter: brightness(.55) saturate(1.6); }
+body[data-visual="mix-b"] #progress { background: #14403a26; height: 1vh; }
+body[data-visual="mix-b"] #progress i { background: #14403a; }
+body[data-visual="mix-b"] #voice { background: #14403a1f; }
+body[data-visual="mix-b"] #voice i { background: #14403a40; }
+body[data-visual="mix-b"] #voice[data-n="1"] i:nth-child(-n+1), body[data-visual="mix-b"] #voice[data-n="2"] i:nth-child(-n+2), body[data-visual="mix-b"] #voice[data-n="3"] i { background: #14403a; }
+body[data-visual="mix-b"] #keys kbd { background: #14403a1f; box-shadow: none; }
+body[data-visual="mix-b"] #paused { background: #14403a; color: #ffd66b; }
