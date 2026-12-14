@@ -10,7 +10,8 @@ export const SINGERS = [
 
 // Cor numa posição da frase (0 = começo, 1 = fim): um cantor pinta tudo, vários viram degradê.
 export function colorAt(singers, t) {
-  const colors = (singers ?? []).map((i) => SINGERS[i]?.color).filter(Boolean);
+  // var(--singer-N) deixa a TV trocar as cores pela capa; sem ela vale a cor fixa
+  const colors = (singers ?? []).filter((i) => SINGERS[i]).map((i) => `var(--singer-${i}, ${SINGERS[i].color})`);
   if (colors.length < 2) return colors[0] ?? null;
   const at = Math.min(1, Math.max(0, t)) * (colors.length - 1);
   const i = Math.floor(at);
@@ -20,4 +21,4 @@ export function colorAt(singers, t) {
 }
 
 // a parte ainda não cantada: a mesma cor, mais apagada, para o cantado se destacar
-export const tint = (color) => `color-mix(in srgb, ${color} 42%, #9aa1b1)`;
+export const tint = (color) => `color-mix(in srgb, ${color} 42%, var(--tint-mix, #9aa1b1))`;

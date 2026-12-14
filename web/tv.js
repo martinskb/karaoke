@@ -70,6 +70,8 @@ async function paint(art) {
   $("#sleeve").style.backgroundImage = url;
   const found = art && (await paletteFrom(art));
   if (art !== painted) return;
+  // cores dos cantores tiradas da capa (usadas só nos visuais novos, que definem --singer-N)
+  (found?.hues ?? [210, 350, 140, 45, 275, 25]).forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
   // a marca fica: âmbar de abajur nos destaques; a capa tinge o verde (matiz) e o brilho
   document.documentElement.style.setProperty("--hue", found ? found.accent.match(/\d+/)[0] : "168");
 }
@@ -387,10 +389,10 @@ function move(step) {
 const STAGE_KEYS = { Enter: toggle, " ": toggle, MediaPlayPause: toggle, ArrowLeft: rewind, MediaRewind: rewind, ArrowRight: forward, MediaFastForward: forward, MediaTrackNext: forward, ArrowUp: nextMode, ArrowDown: toggleNotes, Escape: leaveStage, Backspace: leaveStage, GoBack: leaveStage };
 const HOME_KEYS = { ArrowUp: () => move(-1), ArrowDown: () => move(1), ArrowRight: () => nextVisual(), ArrowLeft: () => nextVisual() };
 
-// três direções de visual para escolher: setas esquerda/direita na lista trocam (ou V); "" é o atual
-const VISUAIS = [["", "Atual"], ["abajur", "Abajur"], ["encarte", "Encarte"], ["barras", "Barras"], ["mix-a", "Barras com Luz"], ["mix-b", "Barras com Papel"]];
+// visuais da TV: setas esquerda/direita na lista trocam (ou V); "atual" é o desenho antigo
+const VISUAIS = [["atual", "Atual"], ["abajur", "Abajur"], ["encarte", "Encarte"], ["barras", "Barras"], ["mix-a", "Barras com Luz"], ["mix-b", "Barras com Papel"]];
 const setVisual = (v) => { document.body.dataset.visual = v; localStorage.setItem("visual", v); };
-setVisual(new URLSearchParams(location.search).get("visual") ?? localStorage.getItem("visual") ?? "");
+setVisual(new URLSearchParams(location.search).get("visual") || localStorage.getItem("visual") || "mix-b"); // Papel é o visual padrão
 function nextVisual() {
   const at = VISUAIS.findIndex(([v]) => v === document.body.dataset.visual);
   const [v, name] = VISUAIS[(at + 1) % VISUAIS.length];
@@ -399,7 +401,7 @@ function nextVisual() {
 }
 
 document.onkeydown = (event) => {
-  if (event.key === "0") return setVisual(""); // volta ao visual atual
+  if (event.key === "0") return setVisual("mix-b"); // volta ao Papel (padrão)
   if (event.key === "ContextMenu" || event.keyCode === 82 || event.key === "v") return nextVisual();
   if (now) showKeys();
   const action = (now ? STAGE_KEYS : HOME_KEYS)[event.key];
