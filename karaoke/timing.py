@@ -3,8 +3,6 @@ from statistics import mean, median
 import unicodedata
 from difflib import SequenceMatcher
 
-import numpy as np
-
 HOP = 0.1  # s
 
 
@@ -16,6 +14,7 @@ def _fit(lrc: list, voiced: list):
     """Quanto as linhas caem onde há voz: (nota, deslocamento em s)."""
     if not voiced or not lrc:
         return 0.0, 0.0
+    import numpy as np  # só quem alinha precisa: a ponte não tem numpy
     mask = -np.ones(int((voiced[-1][1] + 120) / HOP))
     for start, end in voiced:
         mask[int(start / HOP):int(end / HOP)] = 1
@@ -155,9 +154,25 @@ def _trim(word: dict, voiced: list) -> dict:
     return word | {"start": start, "end": end}
 
 
-def tidy(lines: list, voiced: list) -> list:
+def voiced_from_melody(midi: list, hop: float, gap: float = 0.25) -> list:
+    """Onde a voz canta, pela melodia (quadros com nota); pausas menores que `gap` não separam."""
+    spans = []
+    for i, note in enumerate(midi):
+        if note is None:
+            continue
+        t = i * hop
+        if spans and t - spans[-1][1] <= gap:
+            spans[-1][1] = t + hop
+        else:
+            spans.append([t, t + hop])
+    return [(round(s, 3), round(e, 3)) for s, e in spans]
+
+
+def tidy(lines: list, voiced: list, strict: bool = True, least: float = 0.0) -> list:
     """Põe os tempos das palavras no ritmo do canto: linha sem palavras ou espremida é refeita onde há voz,
-    palavra esticada por cima de silêncio é encolhida e nada fica fora de ordem."""
+    palavra esticada por cima de silêncio é encolhida e nada fica fora de ordem.
+    strict=False (edição à mão): só refaz linha vazia ou espremida, sem encolher nem reordenar o que a pessoa pôs.
+    least: fração mínima da linha com voz para refazer as palavras (a melodia falha em rap, por exemplo)."""
     result, floor = [], 0.0
     for i, line in enumerate(lines):
         words = line["words"]
@@ -165,7 +180,8 @@ def tidy(lines: list, voiced: list) -> list:
         low = max(line["start"] - 0.3, floor)
         spans = [(max(s, low), min(e, limit)) for s, e in voiced if min(e, limit) - max(s, low) >= 0.1]
         texts = line["text"].split()
-        if (not words or squashed(words) >= 2) and texts and spans:
+        window = max(limit - low, 0.1)
+        if (not words or squashed(words) >= 2) and texts and spans and sum(e - s for s, e in spans) >= least * min(window, 3.0):
             total, chars = sum(e - s for s, e in spans), sum(len(t) for t in texts)
 
             def at(pos: float) -> float:  # tempo cantado -> hora, pulando as pausas
@@ -179,7 +195,7 @@ def tidy(lines: list, voiced: list) -> list:
                 begin = at(total * done / chars)
                 done += len(text)
                 words.append({"text": (" " if k else "") + text, "start": begin, "end": at(total * done / chars), "probability": 1})
-        elif words:
+        elif words and strict:
             fixed, edge = [], floor
             for w in words:
                 w = _trim(w, voiced)

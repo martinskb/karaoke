@@ -4,6 +4,7 @@ import re
 import shutil
 import threading
 from pathlib import Path
+from karaoke.timing import tidy, voiced_from_melody
 
 ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
 
@@ -55,4 +56,12 @@ class Library:
         return self._read(self.dir(id) / "timing.json")
 
     def write_timing(self, id: str, timing: dict):
+        """Toda sincronia salva (editor, celular, MCP, processamento) passa pelo ajuste do enchimento."""
+        try:
+            melody = self._read(self.dir(id) / "melody.json")
+            voiced = voiced_from_melody(melody["midi"], melody["hop"]) if melody and timing.get("lines") else None
+        except (ValueError, KeyError, TypeError):  # melodia ilegível não impede de salvar a sincronia
+            voiced = None
+        if voiced is not None:
+            timing = timing | {"lines": tidy(timing["lines"], voiced, strict=False, least=0.5)}
         self._write(self.dir(id) / "timing.json", timing)
