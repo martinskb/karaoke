@@ -1,7 +1,7 @@
 import { toast } from "./toast.js";
 import { editLyrics } from "./editor.js";
-import { beat, curtain, progressBar, repaint, still } from "./faixa.js";
-import { createLane } from "./lane.js";
+import { beat, burst, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
+import { createLane, createWave } from "./lane.js";
 import { calibrate, listMics, openMic } from "./mic.js";
 import { advice } from "./notes.js";
 import { paletteFrom } from "./palette.js";
@@ -9,7 +9,7 @@ import { createPlayer } from "./player.js";
 import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
 import { createScore, distance } from "./score.js";
 import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
-import { activeAt, cue, leadIn, approach, rollLines, shiftFrom, sweep } from "./sync.js";
+import { activeAt, cue, leadIn, approach, chorus, entered, rollLines, shiftFrom, sweep } from "./sync.js";
 import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -102,7 +102,8 @@ function showSongs(next) {
     const song = songs.find((s) => s.id === entry.song_id);
     if (!song) return [];
     const row = el("button", { type: "button", className: "row-song", title: "Cantar agora" },
-      el("b", {}, shortTitle(song.title, song.channel)), el("span", {}, `vez de ${entry.name}`));
+      el("b", {}, shortTitle(song.title, song.channel)), el("span", { className: "tag" }, `vez de ${entry.name}`));
+    row.lastChild.style.setProperty("--voz", personColor(entry.name));
     row.onclick = () => sing(song, entry);
     return [el("li", {}, row)];
   }));
@@ -149,6 +150,7 @@ async function paint(song) {
   const art = song ? song.art || ytThumb(song.id) : "";
   if (art === shownArt) return;
   shownArt = art;
+  swapCover($("#cover"), art || "icone.svg");
   const found = art && (await paletteFrom(art));
   if (art === shownArt) repaint(found);
 }
@@ -377,7 +379,7 @@ let rows = []; // as faixas da frase cantada
 let loading = false;
 let finished = false;
 let aids = load(localStorage);
-let melody, score, mic, trail, loop, ended, lane;
+let melody, score, mic, trail, loop, ended, lane, wave, refrain, last;
 
 let playing; // a música no palco
 let singer = ""; // de quem é a vez
@@ -408,7 +410,13 @@ async function sing(song, entry) {
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
   score = melody && createScore(melody);
   lane = melody && createLane($("#lane"), melody);
+  $("#wave").replaceChildren();
+  wave = melody && !still() ? createWave($("#wave"), melody) : null;
+  refrain = chorus(timing.lines);
+  last = -1;
   select(song.id); // a cor da tela passa a ser a desta música
+  const art = song.art || ytThumb(song.id);
+  paletteFrom(art).then(() => songId === song.id && poster($("#poster"), art)); // depois da cor trocada
   api(`songs/${song.id}/notas`).catch(() => []).then(([best]) => songId === song.id && ($("#record").textContent = best ? `Recorde: ${best.nota}, de ${best.nome}` : ""));
   resetScore();
   setLoop(null);
@@ -460,7 +468,7 @@ function enterStage() {
     $("#play").focus();
     cancelAnimationFrame(frame);
     tick();
-  });
+  }, singer);
 }
 
 function leave() {
@@ -487,8 +495,11 @@ function tick() {
     showScore();
     drawn = key;
     draw(line, next);
+    if (entered(refrain, last, line)) burst($("#burst"));
+    if (line >= 0) last = line;
   }
   beat($("#count"), String((player.waiting > 0.05 ? Math.ceil(player.waiting - 0.05) : count) ?? ""));
+  wave?.(now, refrain.inside.has(line));
   sweep(rows, now - timing.offset);
   if (timing.lines[next]) approach($("#roll"), next, timing.lines[next].start - (now - timing.offset));
   train(now);
@@ -620,6 +631,22 @@ const nextEntry = () => turns.find((t) => songs.some((s) => s.id === t.song_id))
 
 const showRanking = (list) => $("#ranking").replaceChildren(...list.map(({ nome, nota }) => el("li", {}, el("span", {}, nome), el("b", {}, String(nota)))));
 
+// a faixa enche até a nota e o número sobe junto
+let note = 0;
+function countUp(total) {
+  const [bar, number] = [$("#resultBand i"), $("#resultNote")];
+  bar.style.transform = `scaleX(${total / 100})`;
+  number.textContent = total;
+  if (still()) return;
+  const time = 1400;
+  const filling = bar.animate([{ transform: "scaleX(0)" }, { transform: `scaleX(${total / 100})` }], { duration: time, easing: "linear" });
+  const step = () => {
+    number.textContent = Math.round(total * Math.min(1, (filling.currentTime ?? time) / time));
+    if (filling.playState === "running") requestAnimationFrame(step);
+  };
+  step();
+}
+
 async function showResult() {
   const [current, total] = [songId, score?.total() ?? null];
   turns = await api("vez").catch(() => turns);
@@ -630,7 +657,8 @@ async function showResult() {
   if (total !== null) {
     const best = await api(`songs/${current}/notas`).catch(() => []);
     if (!player || !finished) return;
-    $("#resultNote").textContent = total;
+    note = total;
+    $("#result").classList.toggle("record", best.length > 0 && total > best[0].nota);
     $("#resultTip").textContent = !best.length ? "Primeira nota desta música." : total > best[0].nota ? `Novo recorde! O anterior era ${best[0].nota}, de ${best[0].nome}.` : `O recorde é ${best[0].nota}, de ${best[0].nome}.`;
     $("#saveScore").hidden = false;
     $("#saveScore").nome.value = singer || (localStorage.getItem("singer") ?? "");
@@ -639,6 +667,7 @@ async function showResult() {
   $("#resultNext").textContent = next ? `A seguir: ${next.name}, com ${shortTitle(next.title, next.channel)}` : "";
   $("#nextTurn").hidden = !next;
   if (!$("#result").open) $("#result").showModal();
+  if (total !== null) countUp(total);
 }
 
 $("#saveScore").onsubmit = async (event) => {
@@ -646,7 +675,7 @@ $("#saveScore").onsubmit = async (event) => {
   const nome = event.target.nome.value.trim();
   if (!nome) return;
   localStorage.setItem("singer", nome);
-  showRanking(await api(`songs/${songId}/notas`, "POST", { nome, nota: Number($("#resultNote").textContent) }));
+  showRanking(await api(`songs/${songId}/notas`, "POST", { nome, nota: note }));
   event.target.hidden = true;
 };
 $("#again").onclick = () => {

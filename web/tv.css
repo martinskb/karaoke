@@ -1,5 +1,5 @@
 /* A TV: lida do sofá, só com o controle. O Fire Stick enxerga 960×540 e só dá conta de transform e opacity. */
-:root { --toast-size: 3vh; --toast-top: 0; --toast-edge: 0; --linha: 8.4vh; --alto: 14vh; --grande: 23vh; }
+:root { --toast-size: 3vh; --toast-top: 0; --toast-edge: 0; --linha: 8.4vh; --alto: 14vh; --grande: 23vh; --lado: 33vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 body { height: 100vh; overflow: hidden; font: 600 2.8vh/1.3 Encarte, sans-serif; cursor: default; }
@@ -28,12 +28,12 @@ kbd { color: var(--ambar); font: inherit; font-weight: 800; }
 #list li.first button { border-color: transparent; }
 #list b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
 #list small { font-size: .62em; font-weight: 600; white-space: nowrap; }
-#list .turn small { color: var(--ambar); }
-#chosen { position: absolute; left: 0; right: 0; top: var(--alto); height: var(--grande); display: flex; align-items: center; gap: 3vw; padding: 0 var(--pad); overflow: hidden; background: var(--ambar); color: var(--fundo); }
-#title { flex: 1; min-width: 0; overflow: hidden; font-size: 13.4vh; font-weight: 800; line-height: 1.3; letter-spacing: -.04em; white-space: nowrap; text-overflow: ellipsis; }
+#chosen { position: absolute; left: 0; right: 0; top: var(--alto); height: var(--grande); display: flex; flex-direction: column; justify-content: center; padding: 0 calc(var(--pad) + var(--lado) + 2vw) 0 var(--pad); overflow: hidden; background: var(--ambar); color: var(--fundo); }
+#cover { position: absolute; right: var(--pad); top: calc(var(--alto) + var(--grande) - var(--lado)); width: var(--lado); height: var(--lado); }
+#title { overflow: hidden; font-size: 12.6vh; font-weight: 800; line-height: 1.2; letter-spacing: -.04em; white-space: nowrap; text-overflow: ellipsis; }
 #title span { display: inline-block; }
-#title.long { font-size: 9.6vh; }
-#artist { flex: none; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.4vh; font-weight: 700; }
+#title.long { font-size: 9.2vh; }
+#artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.4vh; font-weight: 700; }
 #home footer { flex: none; width: 74vw; padding-bottom: 4vh; }
 #queue li { display: flex; align-items: center; gap: 1em; height: 7vh; padding: 0 2vw 0 var(--pad); font-size: 3.4vh; font-weight: 700; }
 #queue span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -41,7 +41,7 @@ kbd { color: var(--ambar); font: inherit; font-weight: 800; }
 #off { padding: 1.4vh 2vw 1.4vh var(--pad); background: var(--baixo); font-size: 2.4vh; }
 #tips { display: flex; gap: 2.4em; padding: 2vh 0 0 var(--pad); font-size: 2.4vh; }
 #place { margin-left: auto; font-variant-numeric: tabular-nums; }
-#invite { position: absolute; right: var(--pad); bottom: 5vh; width: 18.5vw; padding: 1.3vw; background: var(--claro); color: var(--fundo); }
+#invite { position: absolute; right: var(--pad); bottom: 5vh; width: var(--lado); padding: 1.3vw; background: var(--claro); color: var(--fundo); }
 #invite strong { display: block; font-size: 3.1vh; font-weight: 800; line-height: 1.1; margin-bottom: 1.4vh; }
 #invite img { display: block; width: 100%; background: #fff; }
 #invite figcaption { margin-top: 1vh; font-size: 2vh; line-height: 1.2; }
@@ -73,7 +73,7 @@ kbd { color: var(--ambar); font: inherit; font-weight: 800; }
 #next { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: center; background: var(--fundo); }
 #next p { padding: 0 var(--pad); font-size: 3.6vh; }
 #next div { position: relative; isolation: isolate; display: flex; align-items: center; gap: 3vw; height: 30vh; margin: 3vh 0; padding: 0 var(--pad); overflow: hidden; background: var(--faixa); white-space: nowrap; animation: varre .5s var(--sai); transform-origin: 0 50%; }
-#next i { position: absolute; z-index: -1; inset: 0; background: var(--singer-1); transform-origin: 0 50%; animation: varre 10s linear; }
+#next i { position: absolute; z-index: -1; inset: 0; background: var(--voz, var(--singer-1)); transform-origin: 0 50%; animation: varre 10s linear; }
 #next strong { flex: none; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; font-size: 16vh; font-weight: 800; line-height: 1.3; letter-spacing: -.04em; }
 #next b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 5vh; }
 @keyframes varre { from { transform: scaleX(0); } }

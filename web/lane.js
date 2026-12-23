@@ -30,12 +30,39 @@ export function curve({ hop, midi }) {
   return { notes: smooth(smooth(notes)), sung };
 }
 
-export function createLane(canvas, melody, maxRatio = 2) {
-  const { notes, sung: singing } = curve(melody);
+// curva e alcance da voz, uma conta só para a linha e para as faixas do fundo
+const shapes = new WeakMap();
+function shapeOf(melody) {
+  if (shapes.has(melody)) return shapes.get(melody);
   // altura fixa por música, para a linha não pular enquanto rola
   const pitches = melody.midi.filter((v) => v !== null).sort((a, b) => a - b);
   const low = (pitches[Math.floor(pitches.length * 0.02)] ?? 54) - 1;
   const high = (pitches[Math.floor(pitches.length * 0.98)] ?? 66) + 1;
+  const shape = { ...curve(melody), low, high };
+  shapes.set(melody, shape);
+  return shape;
+}
+
+// As faixas do fundo dançam com a voz: cada uma repete a altura da nota um instante depois da vizinha,
+// e a melodia atravessa a tela como onda. Só transform.
+const BARS = 14;
+export function createWave(box, melody) {
+  const { notes, sung, low, high } = shapeOf(melody);
+  const bars = Array.from({ length: BARS }, () => document.createElement("i"));
+  const levels = new Array(BARS).fill(0);
+  box.replaceChildren(...bars);
+  return (now, strong) => bars.forEach((bar, k) => {
+    const at = Math.floor((now - k * 0.075) / melody.hop);
+    const height = sung[at] ? 0.3 + 0.7 * Math.max(0, Math.min(1, (notes[at] - low) / (high - low))) : 0.05;
+    const next = levels[k] + (height * (strong ? 1 : 0.7) - levels[k]) * 0.16;
+    if (Math.abs(next - levels[k]) < 0.001) return;
+    levels[k] = next;
+    bar.style.transform = `scaleY(${next.toFixed(3)})`;
+  });
+}
+
+export function createLane(canvas, melody, maxRatio = 2) {
+  const { notes, sung: singing, low, high } = shapeOf(melody);
 
   return function draw(now, { score, sung, mic, accent }) {
     const ratio = Math.min(devicePixelRatio || 1, maxRatio);

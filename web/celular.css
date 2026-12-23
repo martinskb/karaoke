@@ -25,7 +25,10 @@ svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-wi
 #who .go { margin-top: -1.2rem; }
 
 /* sua vez: a faixa âmbar, igual à da TV */
-.band { display: grid; gap: .1rem; margin-bottom: 1.4rem; padding: 1rem var(--pad) 1.1rem; background: var(--ambar); color: var(--fundo); transform-origin: 0 50%; animation: varre .5s var(--sai); }
+.band { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.4rem; padding-left: var(--pad); background: var(--ambar); color: var(--fundo); transform-origin: 0 50%; animation: varre .5s var(--sai); }
+.band p { min-width: 0; align-self: center; padding: .9rem 0; }
+.band img { flex: none; width: 7.5rem; height: 7.5rem; object-fit: cover; }
+.band small, .band b { display: block; }
 .band b { font-size: 2rem; line-height: 1.1; font-weight: 800; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .band small { font-size: 1rem; font-weight: 700; }
 
@@ -59,9 +62,8 @@ li button.quiet { background: var(--faixa); color: var(--claro); font-weight: 70
 #fixable { margin-top: 1.2rem; }
 
 /* cantando: a mesma frase da tela, e os controles */
-.song { display: flex; align-items: center; gap: 1rem; padding: .3rem var(--pad) 1.1rem; }
-.song .cover { flex: none; width: 4.6rem; height: 4.6rem; object-fit: cover; background: var(--faixa); }
-.song p { min-width: 0; }
+.song .cover { display: block; width: 100%; height: min(48vw, 15rem); object-fit: cover; background: var(--faixa); }
+.song p { padding: .9rem var(--pad) 1rem; }
 .song b { display: block; font-size: 1.4rem; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
 #roll { height: 5.4em; overflow: hidden; font-size: clamp(2rem, 10vw, 2.7rem); }
 #roll[data-off] { display: none; }

@@ -1,8 +1,8 @@
 // Tela da TV: letra grande e quatro setas.
 import { paletteFrom } from "./palette.js";
-import { createLane } from "./lane.js";
-import { cue, leadIn, approach, rollLines, sweep } from "./sync.js";
-import { beat, curtain, progressBar, repaint, still } from "./faixa.js";
+import { createLane, createWave } from "./lane.js";
+import { cue, leadIn, approach, chorus, entered, rollLines, sweep } from "./sync.js";
+import { beat, burst, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
 import { artistName, shortTitle } from "./title.js";
 import { toast } from "./toast.js";
 import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
@@ -79,7 +79,11 @@ function feature(song, detail = "", step = 0) {
   const text = song ? shortTitle(song.title, song.channel) : "Peça uma música pelo celular";
   $("#artist").textContent = detail;
   clearTimeout(painting);
-  painting = setTimeout(() => !now && paint(song?.art), painted === undefined ? 0 : 260); // passando rápido, a cor espera
+  painting = setTimeout(() => {
+    if (now) return;
+    paint(song?.art);
+    swapCover($("#cover"), song?.art || "icone.svg", step || 1);
+  }, painted === undefined ? 0 : 200); // passando rápido, a capa e a cor esperam
   if ($("#title").textContent === text) return;
   const inner = el("span", {}, text);
   $("#title").replaceChildren(inner);
@@ -161,7 +165,12 @@ function showHome() {
   for (const entry of turns) {
     const song = songs.find((s) => s.id === entry.song_id);
     if (song) rows.push(row(entry.item, song, shortTitle(song.title, song.channel), `vez de ${entry.name}`, () => take(entry)));
-    if (song) rows.at(-1).firstChild.classList.add("turn");
+    if (song) {
+      const tag = rows.at(-1).querySelector("small");
+      tag.className = "tag";
+      tag.style.setProperty("--voz", personColor(entry.name));
+      rows.at(-1).firstChild.classList.add("turn");
+    }
   }
   for (const song of ordered(order)) {
     rows.push(row(song.id, song, shortTitle(song.title, song.channel), `${song.favorita ? "★ " : ""}${artistName(song.channel)}`, () => play(song)));
@@ -326,6 +335,7 @@ function finish() {
   pause();
   let left = 10;
   $("#nextWho").textContent = entry.name;
+  $("#next").style.setProperty("--voz", personColor(entry.name));
   $("#nextTitle").textContent = shortTitle(entry.title, entry.channel);
   const show = () => ($("#nextIn").textContent = `Começa em ${left}. OK começa já, Voltar sai.`);
   show();
@@ -370,10 +380,13 @@ async function play(song, name = "") {
   if (now !== turn) return; // saiu ou trocou enquanto carregava
   api(`songs/${song.id}/melody`).then((melody) => {
     turn.lane = createLane($("#lane"), melody, 1); // 1: o stick não aguenta desenhar em dobro
+    if (now === turn && !lite) turn.wave = createWave($("#wave"), melody);
   }).catch(() => {}); // sem melodia, só não há notas
-  paint(song.art);
+  $("#wave").replaceChildren();
+  turn.chorus = chorus(turn.timing.lines);
+  paint(song.art).then(() => now === turn && poster($("#poster"), song.art)); // o cartaz usa a cor já trocada
   load();
-  await curtain(() => now === turn && showStage(turn));
+  await curtain(() => now === turn && showStage(turn), name);
   if (now !== turn) return;
   const seconds = leadIn(turn.timing);
   if (seconds) countdown(seconds, start);
@@ -446,12 +459,15 @@ function tick(stamp) {
   if (key !== now.drawn) {
     now.drawn = key;
     draw(line, next);
+    if (entered(now.chorus, now.last ?? -1, line)) burst($("#burst"));
+    if (line >= 0) now.last = line;
   }
   const shownCount = String(count ?? "");
   if (!waiting) beat($("#count"), shownCount);
   if (notesOn && now.lane && !lite) {
     now.lane(t, { sung: null, mic: false, accent: "#ffd66b" });
   }
+  if (!lite) now.wave?.(t, now.chorus.inside.has(line));
   sweep(now.rows, t - now.timing.offset);
   if (now.timing.lines[next]) approach($("#roll"), next, now.timing.lines[next].start - (t - now.timing.offset));
   $("#progress i").style.transform = `scaleX(${Math.min(1, t / (audio.duration || 1))})`;

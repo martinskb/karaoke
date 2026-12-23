@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge } from "../web/sync.js";
+import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge, chorus, entered } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -83,4 +83,17 @@ test("frase sem palavras marcadas divide o tempo pelo tamanho", () => {
   const parts = spread({ text: "oi casa", start: 0, end: 7 });
   assert.deepEqual(parts.map((p) => [p.text, p.start, p.end]), [["oi ", 0, 3], ["casa", 3, 7]]);
   assert.equal(spread({ text: "夜の歌", start: 0, end: 3 }).length, 3);
+});
+
+test("o refrão são as frases seguidas que voltam, sem ligar para a voz de fundo", () => {
+  const lines = ["Verso um", "Vem dançar", "a noite é nossa", "Verso dois", "Vem dançar (vem)", "A noite é nossa!", "ê", "ê", "ê"].map((text) => ({ text }));
+  const { inside, starts } = chorus(lines);
+  assert.deepEqual([...inside].sort(), [1, 2, 4, 5]);
+  assert.deepEqual([...starts], [1, 4]);
+  assert.equal(chorus([]).inside.size, 0);
+});
+
+test("o refrão entra uma vez por volta, mesmo pulando a primeira frase", () => {
+  const refrain = { inside: new Set([3, 4, 5]), starts: new Set([3]) };
+  assert.deepEqual([entered(refrain, 2, 3), entered(refrain, 2, 4), entered(refrain, 3, 4), entered(refrain, 5, 6), entered(refrain, 2, -1)], [true, true, false, false, false]);
 });

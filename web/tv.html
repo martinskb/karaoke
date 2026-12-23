@@ -19,6 +19,7 @@
     <section id="pick">
       <ul id="list"></ul>
       <div id="chosen"><h1 id="title"></h1><p id="artist"></p></div>
+      <div id="cover" aria-hidden="true"></div>
     </section>
     <footer>
       <ol id="queue" aria-label="Baixando"></ol>
@@ -32,6 +33,9 @@
     </figure>
   </main>
   <main id="stage" hidden>
+    <canvas id="poster" aria-hidden="true" hidden></canvas>
+    <div id="burst" aria-hidden="true"></div>
+    <div id="wave" aria-hidden="true"></div>
     <header>
       <div id="sleeve" aria-hidden="true"></div>
       <p id="song"><b id="songTitle"></b><span id="singer"></span></p>

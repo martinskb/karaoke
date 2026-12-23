@@ -25,6 +25,7 @@
     </header>
 
     <section id="now">
+      <div id="cover" aria-hidden="true"></div>
       <div id="band" aria-live="polite"><h1 id="nowTitle">O que vamos cantar?</h1><p id="nowBy"></p></div>
       <div id="acts"></div>
     </section>
@@ -84,6 +85,9 @@
   </dialog>
 
   <section id="stage" hidden>
+    <canvas id="poster" aria-hidden="true" hidden></canvas>
+    <div id="burst" aria-hidden="true"></div>
+    <div id="wave" aria-hidden="true"></div>
     <header>
       <div id="sleeve" data-aid="capa" aria-hidden="true"></div>
       <p id="song"><b id="songTitle"></b><span id="singer"></span></p>
@@ -159,7 +163,7 @@
     <dialog id="result">
       <h2 id="resultTitle"></h2>
       <div id="resultScore">
-        <output id="resultNote"></output>
+        <div id="resultBand"><i></i><output id="resultNote"></output></div>
         <p id="resultTip"></p>
         <form id="saveScore">
           <input name="nome" maxlength="30" required autocomplete="off" placeholder="Quem cantou?" aria-label="Quem cantou?">

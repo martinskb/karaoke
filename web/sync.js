@@ -43,6 +43,22 @@ export function cue(timing, t) {
 // a próxima frase vai clareando nos 2,5 s antes de entrar, até chegar na força total da que está cantando
 export const nearness = (left) => (left >= 2.5 || left < 0 ? null : 0.5 + 0.5 * (1 - left / 2.5));
 
+// O refrão: duas frases seguidas que voltam iguais mais tarde. Devolve as frases dele e onde cada volta começa.
+export function chorus(lines) {
+  const plain = lines.map(({ text }) => text.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^\p{L}\p{N} ]/gu, "").trim());
+  const pair = (i) => `${plain[i]}|${plain[i + 1]}`;
+  const times = new Map();
+  for (let i = 0; i < lines.length - 1; i++) times.set(pair(i), (times.get(pair(i)) ?? 0) + 1);
+  const inside = new Set();
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (plain[i] !== plain[i + 1] && times.get(pair(i)) > 1) inside.add(i).add(i + 1);
+  }
+  return { inside, starts: new Set([...inside].filter((i) => !inside.has(i - 1))) };
+}
+
+// O refrão acabou de entrar? Frases que começam juntas pulam a primeira: vale qualquer começo entre a última e esta.
+export const entered = ({ inside, starts }, last, line) => inside.has(line) && [...starts].some((i) => i > last && i <= line);
+
 // ---------- a letra em faixas ----------
 
 // frase sem tempo por palavra: reparte o tempo pelo tamanho de cada pedaço

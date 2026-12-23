@@ -1,7 +1,7 @@
 import { paletteFrom } from "./palette.js";
 import { artistName, shortTitle } from "./title.js";
 import { clampSpeed, clampTone, toneName } from "./remote.js";
-import { progressBar, repaint } from "./faixa.js";
+import { personColor, progressBar, repaint } from "./faixa.js";
 import { approach, cue, rollLines, sweep } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -47,6 +47,7 @@ function enter() {
   if (name) {
     $("#hello").textContent = `Oi, ${name}. Que música?`;
     $("#initial").textContent = name[0].toUpperCase();
+    $("#rename").style.background = personColor(name);
     refresh();
   }
 }
@@ -215,6 +216,7 @@ function showMine(turns) {
   $("#mine").hidden = before < 0;
   if (before < 0) return;
   $("#mineWhen").textContent = before === 0 ? "Você é a próxima voz" : before === 1 ? "Falta 1 antes de você" : `Faltam ${before} antes de você`;
+  $("#mineArt").src = turns[before].art || "icone.svg";
   $("#mineTitle").textContent = shortTitle(turns[before].title, turns[before].channel);
 }
 

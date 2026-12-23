@@ -5,11 +5,13 @@
 #search { flex: 1; max-width: 40rem; margin-inline: auto; }
 #find { width: 100%; font-size: 1.15rem; padding: .95rem 1.2rem; }
 
-#band { position: relative; display: flex; align-items: center; gap: 2rem; padding: 1.4rem var(--pad); background: var(--ambar); color: var(--fundo); overflow: hidden; }
-#nowTitle { flex: 1; min-width: 0; font-size: clamp(2.4rem, min(7.4vw, 14vh), 7.5rem); line-height: 1.12; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere;
+#now { position: relative; }
+#cover { position: absolute; z-index: 1; right: var(--pad); top: 0; height: 100%; aspect-ratio: 1; }
+#band { display: grid; align-content: center; gap: .3rem; min-height: 12.5rem; padding: 1.2rem calc(var(--pad) + 19rem) 1.4rem var(--pad); background: var(--ambar); color: var(--fundo); overflow: hidden; }
+#nowTitle { font-size: clamp(2.4rem, min(7.4vw, 14vh), 7.5rem); line-height: 1.12; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #nowTitle.long { font-size: clamp(2rem, min(4.8vw, 9vh), 5rem); }
-#nowBy { flex: none; max-width: 22rem; text-align: right; font-weight: 700; }
+#nowBy { font-weight: 700; }
 #acts { display: flex; gap: 2px; min-height: 4rem; background: var(--faixa); }
 #acts > button { padding: 1.15rem 1.8rem; font-size: 1.05rem; }
 #acts > .sing { padding-inline: var(--pad) 3rem; background: var(--claro); color: var(--fundo); font-size: 1.4rem; font-weight: 800; }
@@ -33,8 +35,6 @@
 .row-song[aria-pressed="true"], .row-song[aria-pressed="true"]:hover { background: var(--faixa); color: var(--claro); border-color: transparent; }
 .row-song:hover { background: var(--claro); color: var(--fundo); }
 .row-song:focus-visible { outline-offset: -3px; }
-#turns span { color: var(--ambar); }
-#turns .row-song:hover span { color: inherit; }
 #library .hint { padding: 1rem var(--pad); }
 #youtube { margin: 1rem var(--pad); font-size: 1.2rem; padding: 1rem 1.6rem; }
 
@@ -62,8 +62,8 @@
 @media (max-width: 52rem) {
   .top { flex-wrap: wrap; gap: 1rem; justify-content: space-between; padding-block: 1rem; }
   #search { order: 1; flex: 1 0 100%; max-width: none; }
-  #band { flex-direction: column; align-items: flex-start; gap: .4rem; }
-  #nowBy { text-align: left; }
+  #cover { display: none; }
+  #band { min-height: 0; padding-right: var(--pad); }
   #acts { flex-wrap: wrap; }
   #acts > button { flex: 1; }
   .row-song b { font-size: 1.3rem; }

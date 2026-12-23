@@ -7,9 +7,21 @@
   --pad: 5vw; --sai: cubic-bezier(.22, 1, .36, 1);
 }
 body { background: var(--chao); color: var(--claro); }
-#wash, #curtain { position: fixed; inset: 0; visibility: hidden; pointer-events: none; transform-origin: 0 50%; }
+#wash, #curtain, #call { position: fixed; inset: 0; visibility: hidden; pointer-events: none; transform-origin: 0 50%; }
 #wash { z-index: -1; background: var(--fundo); }
 #curtain { z-index: 40; background: var(--ambar); }
+#call { z-index: 41; display: flex; align-items: center; padding: 0 var(--pad); font-size: min(24vw, 46vh); font-weight: 800; letter-spacing: -.05em; white-space: nowrap; color: var(--claro); }
+.tag { padding: .2em .6em; background: var(--voz); color: var(--claro) !important; font-weight: 700; }
+
+/* o palco vivo: a capa em cartaz, as faixas que dançam com a melodia e o estouro do refrão */
+#stage { isolation: isolate; }
+#poster { position: absolute; z-index: -3; right: 0; top: 0; height: 100%; aspect-ratio: 1; }
+#burst { position: absolute; z-index: -2; inset: 0; background: var(--singer-1); opacity: 0; transform-origin: 50% 35%; }
+#wave { position: absolute; z-index: -1; inset: auto 0 0; height: 48%; display: flex; gap: .5vw; }
+#wave i { flex: 1; background: hsl(var(--sh1, 332) 52% 30%); transform: scaleY(0); transform-origin: 50% 100%; will-change: transform; }
+.lite #wave { display: none; }
+#cover { overflow: hidden; background: var(--faixa); }
+#cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .brand { display: flex; align-items: center; gap: .55em; margin: 0; font-weight: 800; letter-spacing: -.015em; }
 .brand img { width: 1.8em; height: 1.8em; }
 
@@ -27,7 +39,7 @@ body { background: var(--chao); color: var(--claro); }
 #roll [data-at="on"] .bar { will-change: transform; }
 #roll [data-at="done"] { opacity: 0; visibility: hidden; transition: opacity .3s linear, visibility 0s .3s; }
 #roll [data-at="later"] { opacity: 0; visibility: hidden; transform: scale(.68); }
-#roll [data-at="next"] { opacity: .5; transform: scale(.68); }
+#roll [data-at="next"] { opacity: .7; transform: scale(.68); }
 #roll [data-at="next"] .bar, #roll [data-at="later"] .bar { visibility: hidden; }
 #roll.solo [data-at="next"] { opacity: 0 !important; }
 @keyframes abre { from { transform: scaleY(0); } }
