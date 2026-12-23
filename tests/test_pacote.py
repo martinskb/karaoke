@@ -44,4 +44,4 @@ def test_only_the_lyrics_door_goes_to_the_internet(tmp_path):
     stack = yaml.safe_load(make(tmp_path, "10.0.0.5", internet=True).read_text())
     [site] = json.loads(stack["configs"]["serve"]["content"])["Web"].values()
     assert site["Handlers"] == {"/mcp": {"Proxy": "http://karaoke:8420/mcp"}}
-    assert set(stack["volumes"]) == {"dados", "tailscale"} and "ports" not in stack["services"]["internet"]
+    assert set(stack["volumes"]) == {"dados", "tailscale"} and not {"ports", "hostname"} & set(stack["services"]["internet"])

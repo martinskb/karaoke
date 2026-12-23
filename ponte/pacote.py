@@ -36,15 +36,16 @@ ENV PYTHONPATH=/deps PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"""
 
 # Aparelho próprio no Tailscale. Sem chave aqui: na primeira vez, o registro (logs) dele mostra um link para aprovar.
 # Só /mcp existe nesse endereço; as telas e as músicas não.
+# Sem "hostname: karaoke": o contêiner acharia a si mesmo no lugar do serviço karaoke.
 INTERNET = """  internet:
     image: tailscale/tailscale:v1.106.6
     restart: unless-stopped
-    hostname: karaoke
     environment:
       TS_HOSTNAME: karaoke
       TS_STATE_DIR: /var/lib/tailscale
       TS_SERVE_CONFIG: /config/serve.json
       TS_USERSPACE: "true"
+      TS_BOOT_TIMEOUT: 15m  # o padrão, 1 min, troca o link antes de dar tempo de aprovar
     configs:
       - source: serve
         target: /config/serve.json
