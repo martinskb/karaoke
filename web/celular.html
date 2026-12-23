@@ -44,12 +44,34 @@
         <button class="fill">Buscar</button>
       </form>
       <ul id="results"></ul>
+      <div id="readyBox">
+        <h2>Prontas para cantar</h2>
+        <ul id="ready"></ul>
+        <p class="empty" id="readyEmpty" hidden></p>
+      </div>
     </section>
 
     <section id="fila" class="tab">
-      <h2>Na fila</h2>
-      <ol id="queue"></ol>
-      <p class="empty" id="queueEmpty">Nada sendo preparado agora. Peça uma música na aba Pedir.</p>
+      <div id="live" hidden>
+        <h2>Tocando agora</h2>
+        <div class="card">
+          <p><b id="liveTitle"></b><small id="liveWho"></small></p>
+          <div class="controls">
+            <button id="livePause" class="fill"></button>
+            <button id="liveVoice" class="soft">Trocar voz</button>
+            <button id="liveEnd" class="soft">Encerrar</button>
+          </div>
+          <div class="step"><span>Tom</span><button class="soft" data-step="tom" data-by="-1" aria-label="Tom mais grave">−</button><output id="liveTone"></output><button class="soft" data-step="tom" data-by="1" aria-label="Tom mais agudo">+</button></div>
+          <div class="step"><span>Velocidade</span><button class="soft" data-step="velocidade" data-by="-10" aria-label="Mais devagar">−</button><output id="liveSpeed"></output><button class="soft" data-step="velocidade" data-by="10" aria-label="Mais rápido">+</button></div>
+        </div>
+      </div>
+      <h2>A vez de cantar</h2>
+      <ol id="turns"></ol>
+      <p class="empty" id="turnsEmpty">Ninguém na vez. Toque em Cantar numa música pronta.</p>
+      <div id="downloads" hidden>
+        <h2>Baixando</h2>
+        <ol id="queue"></ol>
+      </div>
     </section>
 
     <section id="letras" class="tab">

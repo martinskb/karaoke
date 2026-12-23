@@ -4,8 +4,10 @@ import { KEYS, PRESETS, load, presetOf, save } from "../web/settings.js";
 
 const storage = (value = null) => ({ value, getItem() { return this.value; }, setItem(_, v) { this.value = v; } });
 
-test("padrão é treino; só cantar deixa contagem, próxima e capa", () => {
-  assert.deepEqual(load(storage()), PRESETS.treino);
+const START = { ...PRESETS.treino, sincronia: false, trecho: false };
+
+test("padrão é quase tudo, sem as ferramentas de treino; só cantar deixa contagem, próxima e capa", () => {
+  assert.deepEqual(load(storage()), START);
   assert.deepEqual(KEYS.filter((k) => PRESETS.cantar[k]), ["contagem", "proxima", "capa"]);
   assert.ok(KEYS.every((k) => PRESETS.treino[k]));
 });
@@ -19,5 +21,5 @@ test("a escolha fica salva e diz qual atalho é", () => {
 });
 
 test("conteúdo estragado volta ao padrão", () => {
-  for (const bad of ["{", "null", "[1]", '{"nota":"sim","x":1}']) assert.deepEqual(load(storage(bad)), PRESETS.treino);
+  for (const bad of ["{", "null", "[1]", '{"nota":"sim","x":1}']) assert.deepEqual(load(storage(bad)), START);
 });

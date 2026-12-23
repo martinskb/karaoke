@@ -5,6 +5,7 @@ import { calibrate, listMics, openMic } from "./mic.js";
 import { advice } from "./notes.js";
 import { paletteFrom } from "./palette.js";
 import { createPlayer } from "./player.js";
+import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
 import { createScore, distance } from "./score.js";
 import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
 import { activeAt, cue, fill, leadIn, approach, rollLines, shiftFrom } from "./sync.js";
@@ -70,6 +71,8 @@ const ytThumb = (id) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefa
 const IDLE = ["pronta", "sem_letra", "erro"];
 
 let songs = [];
+let turns = []; // a vez de cada um, pedida no celular
+let order = "novas";
 let chosen = null; // id da música em destaque
 let shownNow = "";
 let shownArt = "";
@@ -90,11 +93,29 @@ function showSongs(next) {
   songs = next.toReversed(); // mais nova primeiro
   if (!picked()) chosen = songs[0]?.id ?? null;
   const focused = document.activeElement?.dataset.id;
-  $("#songs").replaceChildren(...songs.map(songRow));
+  const listed = order === "cantadas" ? songs.toSorted((a, b) => b.vezes - a.vezes) : order === "favoritas" ? songs.filter((s) => s.favorita) : songs;
+  $("#songs").replaceChildren(...listed.map(songRow));
+  $("#turns").replaceChildren(...turns.flatMap((entry) => {
+    const song = songs.find((s) => s.id === entry.song_id);
+    if (!song) return [];
+    const row = el("button", { type: "button", className: "row-song", title: "Cantar agora" },
+      el("span", {}, "vez"), el("b", {}, entry.name), el("span", {}, shortTitle(song.title, song.channel)));
+    row.onclick = () => sing(song, entry);
+    return [el("li", {}, row)];
+  }));
+  if (songs.length && !listed.length) $("#songs").replaceChildren(el("li", { className: "hint" }, "Nenhuma favorita ainda. Abra uma música e toque em favoritar."));
   if (!songs.length) $("#songs").replaceChildren(el("li", { className: "hint" }, "Nenhuma música ainda. Procure a primeira acima."));
   if (focused) $(`#songs [data-id="${CSS.escape(focused)}"]`)?.focus();
   filterSongs();
   showNow();
+}
+
+for (const b of document.querySelectorAll("[data-order]")) {
+  b.onclick = () => {
+    order = b.dataset.order;
+    for (const other of document.querySelectorAll("[data-order]")) other.setAttribute("aria-pressed", other === b);
+    showSongs(songs.toReversed());
+  };
 }
 
 function select(id) {
@@ -113,7 +134,7 @@ function showNow() {
   $("#nowTitle").textContent = name;
   $("#nowTitle").classList.toggle("long", name.length > 22);
   $("#nowBy").textContent = song
-    ? [artistName(song.channel), song.duration && minutes(song.duration), song.state !== "pronta" && statusOf(song)].filter(Boolean).join(", ")
+    ? [artistName(song.channel), song.duration && minutes(song.duration), (song.state !== "pronta" || song.error) && statusOf(song)].filter(Boolean).join(", ")
     : "Procure uma música ao lado.";
   $("#acts").replaceChildren(...(song ? actionsFor(song) : []));
   if (moved && !calm) $("#nowTitle").animate([{ opacity: 0, translate: "0 .35em" }, { opacity: 1, translate: "0 0" }], { duration: 500, easing: "cubic-bezier(.22,1,.36,1)" });
@@ -146,17 +167,26 @@ function actionsFor(song) {
   if (song.state === "pronta") actions.push(Object.assign(button("Cantar", () => sing(song)), { className: "fill" }));
   if (song.state === "erro") actions.push(quiet("tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
   if (IDLE.includes(song.state)) {
-    if (song.state === "pronta") actions.push(quiet("corrigir", () => editLyrics({ id: song.id, title: song.title, api })));
-    actions.push(quiet("capa", () => pickCover(song)), quiet("letra", () => openLyrics(song)), quiet("renomear", async () => {
+    if (song.state === "pronta") actions.push(quiet("corrigir letra", () => editLyrics({ id: song.id, title: song.title, api })),
+      quiet(song.favorita ? "★ favorita" : "favoritar", () => api(`songs/${song.id}/favorita`, "PUT", { favorita: !song.favorita }).then(refresh)));
+    const menu = el("div", { id: "more", popover: "auto" }, quiet("trocar letra", () => openLyrics(song)), quiet("trocar capa", () => pickCover(song)), quiet("renomear", async () => {
       const title = prompt("Nome da música", song.title)?.trim();
       if (!title) return;
       await api(`songs/${song.id}/title`, "PUT", { title });
       await refresh();
-    }), quiet("apagar", async () => {
+    }), Object.assign(quiet("apagar música", async () => {
       if (!confirm(`Apagar "${song.title}"?`)) return;
       await api(`songs/${song.id}`, "DELETE");
       await refresh();
-    }));
+    }), { className: "quiet danger" }));
+    menu.addEventListener("click", () => menu.hidePopover());
+    const more = el("button", { type: "button", className: "quiet" }, "mais…");
+    more.popoverTargetElement = menu;
+    menu.onbeforetoggle = () => {
+      const at = more.getBoundingClientRect();
+      Object.assign(menu.style, { left: `${at.left}px`, bottom: `${innerHeight - at.top + 8}px` });
+    };
+    actions.push(more, menu);
   }
   return actions;
 }
@@ -187,11 +217,12 @@ function pickCover(song) {
 
 let shown = "";
 async function refresh() {
-  const list = await api("songs");
-  const next = JSON.stringify(list);
+  const [list, waiting] = await Promise.all([api("songs"), api("vez")]);
+  const next = JSON.stringify([list, waiting]);
   if (next === shown) return; // não rouba o foco do teclado à toa
   shown = next;
-  localStorage.setItem("songs", next);
+  turns = waiting;
+  localStorage.setItem("songs", JSON.stringify(list));
   showSongs(list);
 }
 
@@ -206,17 +237,20 @@ function filterSongs() {
   $("#youtube").hidden = !text || !$("#online").hidden;
 }
 
+function showOnline(on) {
+  $("#online").hidden = !on;
+  for (const id of ["#songs", "#turns", "#orders"]) $(id).hidden = on;
+}
+
 function closeSearch() {
-  $("#online").hidden = true;
-  $("#songs").hidden = false;
+  showOnline(false);
   $("#preview").replaceChildren();
   $("#find").value = "";
   filterSongs();
 }
 
 $("#find").oninput = () => {
-  $("#online").hidden = true;
-  $("#songs").hidden = false;
+  showOnline(false);
   $("#preview").replaceChildren();
   filterSongs();
 };
@@ -229,9 +263,8 @@ $("#closeSearch").onclick = closeSearch;
 $("#search").onsubmit = async (event) => {
   event.preventDefault();
   const q = $("#find").value.trim();
-  $("#songs").hidden = true;
   $("#youtube").hidden = true;
-  $("#online").hidden = false;
+  showOnline(true);
   $("#results").replaceChildren(...skeleton(4));
   $("#preview").replaceChildren();
   const hint = (text) => $("#results").replaceChildren(el("li", { className: "hint" }, text));
@@ -354,9 +387,15 @@ let finished = false;
 let aids = load(localStorage);
 let melody, score, mic, trail, loop, lineScore, ended, lane, colors;
 
-async function sing(song) {
+let playing; // a música no palco
+let singer = ""; // de quem é a vez
+let tone = 0; // semitons
+let speed = 100; // % da velocidade original
+
+async function sing(song, entry) {
   if (loading || player) return; // dois cliques abririam dois tocadores
   loading = true;
+  [playing, singer, tone, speed] = [song, entry?.name ?? "", 0, 100];
   say("Carregando áudio…");
   let loaded, created;
   try {
@@ -366,6 +405,12 @@ async function sing(song) {
     loading = false;
   }
   [timing, player, songId, drawn] = [loaded, created, song.id, null];
+  if (entry) {
+    turns = turns.filter((t) => t !== entry);
+    api(`vez/${entry.item}`, "DELETE").catch(() => {}); // já saiu da lista: canta do mesmo jeito
+  }
+  showTuning();
+  tell();
   finished = false;
   say("");
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
@@ -377,17 +422,19 @@ async function sing(song) {
   setLoop(null);
   $("#lane").hidden = !melody;
   $("#micButton").hidden = !melody;
-  $("#songTitle").textContent = song.title;
+  $("#songTitle").textContent = `${singer ? `${singer}: ` : ""}${shortTitle(song.title, song.channel)}`;
   const cover = song.art ? `url(${JSON.stringify(song.art.replace("600x600bb", "1200x1200bb"))})` : "";
   $("#art").style.backgroundImage = cover;
   $("#sleeve").style.backgroundImage = cover;
   $("#origin").textContent = ORIGINS[timing.source];
   $("#seek").max = player.duration;
-  for (const slider of document.querySelectorAll("[data-track]")) player.setVolume(slider.dataset.track, +slider.value);
+  applyVolumes();
   setMarking(false);
   drawMarks();
   enterStage();
 }
+
+const applyVolumes = () => document.querySelectorAll("[data-track]").forEach((s) => player.setVolume(s.dataset.track, +s.value));
 
 // o nome em destaque desliza até o título do player
 function enterStage() {
@@ -411,9 +458,12 @@ function enterStage() {
 function leave() {
   cancelAnimationFrame(frame);
   closeMic();
+  clearTimeout(tuneTimer);
   player.close();
   player = null;
+  tell();
   clearTimeout(idleTimer);
+  refresh();
   $("#stage").hidden = true;
   $("#library").hidden = false;
 }
@@ -434,6 +484,8 @@ function tick() {
   if (player.ended && !finished && loop?.b == null) {
     finished = true;
     wake();
+    tell();
+    showResult();
   }
   $("#seek").value = now;
   $("#time").textContent = `${minutes(now)} / ${minutes(player.duration)}`;
@@ -475,10 +527,133 @@ function nudge(seconds) {
 
 function toggle() {
   if ($("#calibrate").disabled) return; // a música tocaria por cima dos bipes
-  if (player.playing) return player.pause();
-  if (player.ended) resetScore(); // recomeçar zera
-  player.play(aids.contagem ? leadIn(timing) : 0);
+  if (player.playing) player.pause();
+  else {
+    if (player.ended) { // recomeçar zera
+      resetScore();
+      finished = false;
+    }
+    player.play(aids.contagem ? leadIn(timing) : 0);
+  }
+  tell();
 }
+
+// ---------- tom, velocidade e controle pelo celular ----------
+
+const tell = stageTeller("", () => player && !finished && { song_id: songId, nome: singer, pausado: !player.playing, tom: tone, velocidade: speed });
+setInterval(() => player && tell(), 5000); // se o servidor reiniciou, ele volta a saber o que toca
+
+function showTuning() {
+  $("#tone").textContent = toneName(tone).replace("Tom ", "");
+  $("#speed").textContent = `${speed}%`;
+}
+
+let tuneTimer;
+function tune(next) {
+  tone = clampTone(next.tone ?? tone);
+  speed = clampSpeed(next.speed ?? speed);
+  showTuning();
+  tell();
+  clearTimeout(tuneTimer);
+  tuneTimer = setTimeout(applyTuning, 700); // vários toques seguidos viram uma troca só
+}
+
+// a música segue como está enquanto o servidor prepara as faixas novas
+async function applyTuning() {
+  const [old, want] = [player, `${tone}:${speed}`];
+  say("Preparando o tom e a velocidade…", { ms: 20000 });
+  let next;
+  try {
+    next = await createPlayer(songId, { tone, speed, shared: old.context });
+  } catch (error) {
+    return player === old && say(error.message, { error: true });
+  }
+  if (player !== old || want !== `${tone}:${speed}`) return next.release(); // saiu da música ou já pediu outro
+  const [at, going] = [old.position(), old.playing];
+  old.release();
+  player = next;
+  applyVolumes();
+  player.seek(at);
+  if (going) player.play();
+  $("#seek").max = player.duration;
+  say(`${toneName(tone)}, velocidade ${speed}%`);
+}
+
+for (const b of document.querySelectorAll("[data-step]")) {
+  b.onclick = () => tune({ [b.dataset.step]: (b.dataset.step === "tone" ? tone : speed) + Number(b.dataset.by) });
+}
+
+listenRemote("", ({ acao, valor }) => {
+  if (!player) return;
+  if (acao === "pausa" && !finished) toggle();
+  if (acao === "encerrar") {
+    player.pause();
+    finished = true;
+    showResult();
+    tell();
+  }
+  if (acao === "voz") {
+    const lead = $("[data-track=lead]");
+    lead.value = +lead.value ? 0 : 1;
+    applyVolumes();
+    say(+lead.value ? "Com a voz original" : "Sem a voz original", { icon: "voice" });
+  }
+  if (acao === "tom") tune({ tone: valor ?? 0 });
+  if (acao === "velocidade") tune({ speed: valor ?? 100 });
+});
+
+// ---------- fim da música: nota, recordes e quem é o próximo ----------
+
+const nextEntry = () => turns.find((t) => songs.some((s) => s.id === t.song_id));
+
+const showRanking = (list) => $("#ranking").replaceChildren(...list.map(({ nome, nota }) => el("li", {}, el("span", {}, nome), el("b", {}, String(nota)))));
+
+async function showResult() {
+  const [current, total] = [songId, score?.total() ?? null];
+  turns = await api("vez").catch(() => turns);
+  const next = nextEntry();
+  if (songId !== current || !player || !finished || (total === null && !next)) return;
+  $("#resultTitle").textContent = shortTitle(playing.title, playing.channel);
+  $("#resultScore").hidden = total === null;
+  if (total !== null) {
+    const best = await api(`songs/${current}/notas`).catch(() => []);
+    if (!player || !finished) return;
+    $("#resultNote").textContent = total;
+    $("#resultTip").textContent = !best.length ? "Primeira nota desta música." : total > best[0].nota ? `Novo recorde! O anterior era ${best[0].nota}, de ${best[0].nome}.` : `O recorde é ${best[0].nota}, de ${best[0].nome}.`;
+    $("#saveScore").hidden = false;
+    $("#saveScore").nome.value = singer || (localStorage.getItem("singer") ?? "");
+    showRanking(best);
+  }
+  $("#resultNext").textContent = next ? `A seguir: ${next.name}, com ${shortTitle(next.title, next.channel)}` : "";
+  $("#nextTurn").hidden = !next;
+  if (!$("#result").open) $("#result").showModal();
+}
+
+$("#saveScore").onsubmit = async (event) => {
+  event.preventDefault();
+  const nome = event.target.nome.value.trim();
+  if (!nome) return;
+  localStorage.setItem("singer", nome);
+  showRanking(await api(`songs/${songId}/notas`, "POST", { nome, nota: Number($("#resultNote").textContent) }));
+  event.target.hidden = true;
+};
+$("#again").onclick = () => {
+  $("#result").close();
+  player.seek(0);
+  resetScore();
+  finished = false;
+  if (!player.playing) toggle();
+};
+$("#leaveResult").onclick = () => {
+  $("#result").close();
+  leave();
+};
+$("#nextTurn").onclick = async () => {
+  const entry = nextEntry();
+  $("#result").close();
+  leave();
+  if (entry) await sing(songs.find((s) => s.id === entry.song_id), entry);
+};
 
 // ---------- treino ----------
 
@@ -523,8 +698,9 @@ function train(now) {
   if (!melody) return showMeter([]);
   if (mic && player.playing) {
     // o atraso medido já inclui a saída, que position() também desconta
-    const t = now + (player.context.outputLatency || 0) - $("#latency").value / 1000;
-    const note = mic.read();
+    const t = now + ((player.context.outputLatency || 0) - $("#latency").value / 1000) * (speed / 100);
+    const heard = mic.read();
+    const note = heard === null ? null : heard - tone; // compara no tom original, o da melodia guardada
     score.add(t, note);
     trail.push({ t, note });
     trail = trail.filter((p) => p.t > t - 0.25 && p.t <= t);
@@ -643,7 +819,7 @@ for (const slider of document.querySelectorAll("[data-track]")) {
 }
 addEventListener("keydown", (event) => {
   // em botão, o espaço já clica
-  if (!player || event.code !== "Space" || event.target.closest("button, select, input:not([type=range])") || $("#aids").open) return;
+  if (!player || event.code !== "Space" || event.target.closest("button, select, input:not([type=range])") || document.querySelector("dialog[open]")) return;
   event.preventDefault();
   toggle();
 });

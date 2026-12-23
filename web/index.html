@@ -31,6 +31,12 @@
         <button type="button" id="phone" class="quiet" popovertarget="invite" hidden>pelo celular</button>
       </div>
       <div id="middle">
+        <ul id="turns" aria-label="A vez de cantar"></ul>
+        <div id="orders" role="group" aria-label="Ordem da lista">
+          <button type="button" class="quiet" data-order="novas" aria-pressed="true">novas</button>
+          <button type="button" class="quiet" data-order="cantadas" aria-pressed="false">mais cantadas</button>
+          <button type="button" class="quiet" data-order="favoritas" aria-pressed="false">favoritas</button>
+        </div>
         <ul id="songs"></ul>
         <button id="youtube" class="fill" form="search" hidden>Procurar no YouTube</button>
         <div id="online" hidden>
@@ -137,6 +143,8 @@
         <button type="button" data-preset="cantar">Só cantar</button>
         <button type="button" data-preset="treino">Treino</button>
       </div>
+      <div class="step"><span>Tom</span><button type="button" data-step="tone" data-by="-1" aria-label="Tom mais grave">−</button><output id="tone"></output><button type="button" data-step="tone" data-by="1" aria-label="Tom mais agudo">+</button></div>
+      <div class="step"><span>Velocidade</span><button type="button" data-step="speed" data-by="-10" aria-label="Mais devagar">−</button><output id="speed"></output><button type="button" data-step="speed" data-by="10" aria-label="Mais rápido">+</button></div>
       <label><input type="checkbox" data-key="guia"> Linha de afinação</label>
       <label><input type="checkbox" data-key="ponteiro"> Ponteiro sobe e desce</label>
       <label><input type="checkbox" data-key="nota"> Pontuação</label>
@@ -147,6 +155,24 @@
       <label><input type="checkbox" data-key="sincronia"> Ajuste da letra</label>
       <label><input type="checkbox" data-key="trecho"> Repetir trecho</label>
       <form method="dialog"><button class="solid">Pronto</button></form>
+    </dialog>
+    <dialog id="result">
+      <h2 id="resultTitle"></h2>
+      <div id="resultScore">
+        <output id="resultNote"></output>
+        <p id="resultTip"></p>
+        <form id="saveScore">
+          <input name="nome" maxlength="30" required autocomplete="off" placeholder="Quem cantou?" aria-label="Quem cantou?">
+          <button>Guardar nota</button>
+        </form>
+        <ol id="ranking"></ol>
+      </div>
+      <p id="resultNext"></p>
+      <div class="row">
+        <button type="button" id="nextTurn" class="solid">Cantar agora</button>
+        <button type="button" id="again">De novo</button>
+        <button type="button" id="leaveResult">Voltar</button>
+      </div>
     </dialog>
   </section>
   <script type="module" src="app.js"></script>

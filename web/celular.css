@@ -30,7 +30,7 @@ svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-wi
 .fill { display: grid; place-items: center; min-height: 3.2rem; padding: 0 1.6rem; border-radius: 3rem; background: var(--accent); color: #1c1606; font-weight: 800; font-size: 1.05rem; }
 
 /* busca */
-#pedir { display: grid; gap: 1.1rem; }
+#pedir { gap: 1.1rem; }
 #search { display: grid; gap: .9rem; }
 .field { display: flex; align-items: center; gap: .7rem; padding: 0 1rem; min-height: 3.4rem; border-radius: 1rem; background: var(--card); border: 1px solid var(--rule); transition: border-color .25s; }
 .field:focus-within { border-color: var(--accent); }
@@ -50,7 +50,7 @@ li > span { flex: 1; min-width: 0; }
 li b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 1rem; line-height: 1.2; overflow-wrap: anywhere; }
 li small { display: block; margin-top: .25rem; font-size: .82rem; opacity: .7; }
 li img, li .cover { flex: none; width: 5rem; aspect-ratio: 16/9; object-fit: cover; border-radius: .6rem; background: #ffffff14; }
-#queue .cover { width: 3.4rem; aspect-ratio: 1; }
+#queue .cover, #turns .cover, #ready .cover { width: 3.4rem; aspect-ratio: 1; }
 li button { flex: none; min-height: 2.5rem; padding: 0 1.1rem; border-radius: 3rem; font-weight: 800; font-size: .92rem; background: var(--accent); color: #1c1606; }
 li button.quiet { background: none; border: 1px solid var(--rule); color: var(--paper); font-weight: 600; }
 #results .skeleton { height: 4.6rem; border: 0; animation: breathe 1.2s ease-in-out infinite alternate; }
@@ -62,6 +62,19 @@ li button.quiet { background: none; border: 1px solid var(--rule); color: var(--
 .empty { padding: 1.2rem .2rem; opacity: .65; }
 .empty:not([hidden]) ~ * { margin-top: 0; }
 #fixable { margin-top: .9rem; }
+
+/* tocando agora: o celular vira controle */
+#fila > h2:not(:first-of-type), #downloads h2 { margin-top: 1.6rem; }
+#live { margin-bottom: 1.6rem; }
+.card { display: grid; gap: .9rem; padding: 1rem; border-radius: 1.2rem; background: var(--card); border: 1px solid var(--rule); }
+.card b { display: block; font-size: 1.25rem; line-height: 1.15; overflow-wrap: anywhere; }
+.card small { opacity: .75; }
+.controls { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; }
+.controls .fill { grid-column: 1 / -1; }
+.soft { border: 1px solid var(--rule); border-radius: 3rem; font-weight: 700; }
+.step { display: grid; grid-template-columns: 1fr 2.75rem 5rem 2.75rem; align-items: center; gap: .4rem; }
+.step output { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.step button { font-size: 1.3rem; line-height: 1; }
 
 /* abas */
 .tab { display: none; }

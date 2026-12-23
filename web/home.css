@@ -19,6 +19,14 @@
 #library .quiet:hover, #library .quiet:focus-visible { opacity: 1; }
 #library .fill { font-weight: 800; background: linear-gradient(90deg, var(--accent) 50%, var(--paper) 50%) 100% 0 / 200% 100%; background-clip: text; color: transparent; transition: background-position .55s linear; }
 #library .fill:hover, #library .fill:focus-visible { background-position: 0 0; }
+#library #acts .quiet, #library #phone, #orders .quiet { min-height: 2.4rem; }
+#more { position: fixed; inset: auto; margin: 0; padding: .5rem 1.2rem; border: 1px solid var(--rule); border-radius: .6rem; background: hsl(var(--hue) 45% 9%); color: #fff; box-shadow: 0 20px 50px #000c; }
+#more:popover-open { display: grid; }
+#library #more .danger { margin-top: .4rem; border-top: 1px solid var(--rule); color: #ff9d9d; }
+#orders { display: flex; gap: 1.25rem; }
+#library #orders [aria-pressed="true"] { color: var(--accent); opacity: 1; font-weight: 800; text-decoration: underline; text-underline-offset: .35em; }
+#library #turns .row-song b { color: var(--accent); }
+#turns:not(:empty) { margin-bottom: 1.5rem !important; }
 #library .hint { padding: 1rem 0; opacity: .88; }
 
 #now { align-self: end; min-width: 0; display: grid; gap: 1.1rem; padding: 0 2vw 9dvh 5vw; }
@@ -60,11 +68,6 @@
 #library #results .choose button:hover { color: var(--accent); }
 #library #results li.hint, #library #results li.skeleton { display: flex; }
 
-#line { border-top: 3px double var(--rule); padding: .9rem 0 3dvh; min-width: 0; }
-#line .head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
-#line h2 { font-size: .95rem; font-weight: 400; opacity: .88; }
-#line label { font-size: .85rem; opacity: .88; }
-#line label:focus-within { opacity: 1; }
 
 /* o QR é um cartão de papel por cima do encarte */
 #invite { position: fixed; inset: 9dvh 4vw auto auto; width: min(19rem, 90vw); border: 0; border-radius: .5rem; padding: 1.5rem; background: #fff; color: #0b0d12; box-shadow: 0 30px 80px #000c;
@@ -89,7 +92,6 @@
 @media (max-height: 36rem) {
   #now { padding-bottom: 4dvh; }
   #side { padding-top: 2dvh; }
-  #line { padding-block: .4rem; }
   .row-song b { font-size: 1.2rem; }
 }
 @media (prefers-reduced-motion: reduce) {

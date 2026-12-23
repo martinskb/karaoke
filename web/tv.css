@@ -69,15 +69,15 @@ body:has(#paused:not([hidden])) #words { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { #roll ol, #roll li, #keys, #words { transition: none; } }
 #progress { height: .6vh; background: var(--rule); }
 #progress i { display: block; height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; will-change: transform; }
-#keys { display: flex; gap: 3vw; margin-top: 1.5vh; font-size: 2.4vh; font-weight: 600; opacity: 0; transition: opacity .4s; }
+#keys { display: flex; justify-content: space-between; gap: 1vw; white-space: nowrap; margin-top: 1.5vh; font-size: 2.2vh; font-weight: 600; opacity: 0; transition: opacity .4s; }
 #keys.on { opacity: .92; }
-#keys kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; margin-right: .3em; padding: 0 .5em; border-radius: .4em; background: #ffffff26; box-shadow: inset 0 -.12em #0006; font: inherit; font-size: .85em; font-weight: 700; }
-#keys kbd.left, #keys kbd.right, #keys kbd.up, #keys kbd.down { padding: 0; }
-#keys kbd.left::before, #keys kbd.right::before, #keys kbd.up::before, #keys kbd.down::before { content: ""; border: .32em solid transparent; }
-#keys kbd.left::before { border-right-color: #fff; border-left-width: 0; }
-#keys kbd.right::before { border-left-color: #fff; border-right-width: 0; }
-#keys kbd.up::before { border-bottom-color: #fff; border-top-width: 0; }
-#keys kbd.down::before { border-top-color: #fff; border-bottom-width: 0; }
+:is(#keys, #tips) kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; height: 1.5em; margin-right: .3em; padding: 0 .5em; border-radius: .4em; background: #ffffff26; box-shadow: inset 0 -.12em #0006; font: inherit; font-size: .85em; font-weight: 700; }
+:is(#keys, #tips) kbd.left, :is(#keys, #tips) kbd.right, :is(#keys, #tips) kbd.up, :is(#keys, #tips) kbd.down { padding: 0; }
+:is(#keys, #tips) kbd.left::before, :is(#keys, #tips) kbd.right::before, :is(#keys, #tips) kbd.up::before, :is(#keys, #tips) kbd.down::before { content: ""; border: .32em solid transparent; }
+:is(#keys, #tips) kbd.left::before { border-right-color: #fff; border-left-width: 0; }
+:is(#keys, #tips) kbd.right::before { border-left-color: #fff; border-right-width: 0; }
+:is(#keys, #tips) kbd.up::before { border-bottom-color: #fff; border-top-width: 0; }
+:is(#keys, #tips) kbd.down::before { border-top-color: #fff; border-bottom-width: 0; }
 #paused { display: flex; width: 5.4vh; height: 5.4vh; padding: 1.1vh; border-radius: 50%; background: var(--accent); color: #0b0d12; animation: pop .22s cubic-bezier(.2, .8, .2, 1); }
 @keyframes pop { from { opacity: 0; transform: scale(.7); } }
 

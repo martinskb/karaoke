@@ -11,7 +11,8 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-FILES = ("instrumental.flac", "lead.flac", "backing.flac", "melody.json", "timing.json", "tv.m4a", "apoio.m4a", "guia.m4a")
+FILES = ("instrumental.flac", "lead.flac", "backing.flac", "melody.json", "timing.json", "tv.m4a", "apoio.m4a", "guia.m4a",
+         "coro.m4a", "voz.m4a")
 MAX_BYTES = 200 * 1024 * 1024
 DONE = ("pronta", "sem_letra", "erro")
 
@@ -56,7 +57,7 @@ class Dispatch:
     def start(self):
         for meta in self.library.list():
             # música pronta de antes da TV: volta ao computador só para ganhar o áudio leve
-            old = meta["state"] == "pronta" and not (self.library.dir(meta["id"]) / "apoio.m4a").exists()
+            old = meta["state"] == "pronta" and not (self.library.dir(meta["id"]) / "voz.m4a").exists()
             if meta["state"] not in DONE or old:
                 self.add(meta["id"])
                 if old:  # só enfeite: não conta no limite nem passa na frente de pedido
@@ -91,6 +92,7 @@ class Dispatch:
                     del self._jobs[id]
                     if meta["state"] != "pronta":
                         self.library.update(id, state="erro", error="o computador não conseguiu preparar")
+                        self.library.recover(id)
                 else:
                     job.update(until=self.clock() + self.lease, token=secrets.token_hex(16), tries=job["tries"] + 1)
                     return id, job["token"]
@@ -121,6 +123,7 @@ class Dispatch:
             if self._playable(id) and fields["state"] != "pronta":  # refazer falhou: segue tocando
                 fields = {"art": fields["art"] or self.library.get(id).get("art")}
             self.library.update(id, **fields)  # por último: só agora aparece pronta
+            self.library.recover(id)
             shutil.rmtree(staging, ignore_errors=True)
             del self._jobs[id]
             return True

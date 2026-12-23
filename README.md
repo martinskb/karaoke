@@ -5,8 +5,9 @@ sincroniza a letra e toca. Com o microfone ligado, ele dá nota enquanto você c
 pedem músicas por QR code, e a TV toca com um app para Fire Stick. Interface em português.
 
 - Letra palavra por palavra, em português, inglês e japonês (com romaji)
-- Pontuação em tempo real e ajudas de treino (guia de afinação, repetir trecho)
-- Pedir música nova pelo celular, sem instalar nada
+- Pontuação em tempo real, recordes por música e ajudas de treino (guia de afinação, repetir trecho)
+- Tom e velocidade ajustáveis enquanto a música toca
+- Pelo celular, sem instalar nada: baixar música nova, entrar na vez de cantar e controlar a tela
 - Tela de TV controlada pelo controle remoto, com voz guia que liga e desliga
 - Três jeitos de rodar: **só o computador**, **servidor guarda e o computador processa**, ou
   **o servidor faz tudo**
@@ -74,7 +75,11 @@ com IP fixo no roteador: o endereço fica gravado no stick.
 
 **Controle:** setas escolhem e **OK** toca e pausa. Durante a música, as setas dos lados voltam e
 avançam 5 segundos, a seta para cima troca entre só o instrumental, com vocais de apoio e original,
-a seta para baixo liga e desliga a linha de afinação, e **Voltar** sai.
+a seta para baixo liga e desliga a linha de afinação, **≡** muda o tom, e **Voltar** sai. Na lista, as
+setas dos lados alternam entre mais novas, mais cantadas e favoritas, e **≡** marca a favorita.
+
+**Baixar e cantar são listas separadas:** "Baixar" só prepara a música. Quem toca em **Cantar** numa
+música pronta entra na vez, que aparece no topo da TV e na tela "A seguir" entre uma música e outra.
 
 Para ver a tela de TV no navegador do próprio computador: `http://localhost:8000/tv.html?tela=sala`.
 
@@ -135,7 +140,7 @@ Este jeito ainda não foi testado num servidor com placa de vídeo de verdade.
 
 1. Procura letra sincronizada em bancos públicos ([LRCLIB](https://lrclib.net)).
 2. Alinha cada palavra com a voz separada.
-3. Se nenhum banco tiver a música, escreve o que ouvir. Pode errar: use **letra** para colar a certa.
+3. Se nenhum banco tiver a música, escreve o que ouvir. Pode errar: use **mais…**, **trocar letra** para colar a certa.
 
 A separação de vozes é automática, com uma segunda passada para tirar o que sobra no instrumental.
 Coros e vocais de apoio ficam desligados junto com a voz guia; no computador há um controle para
@@ -143,27 +148,26 @@ ouvi-los.
 
 ## Trocar a capa
 
-No computador, **capa** troca a imagem de fundo da música por uma sua (o ideal é 1920×1080).
+No computador, **mais…**, **trocar capa** muda a imagem de fundo da música por uma sua (o ideal é 1920×1080).
 
 ## Corrigir a letra
 
-Em uma música pronta, **corrigir** abre a letra frase por frase: dá para mudar o texto e a hora em que ela
+Em uma música pronta, **corrigir letra** abre a letra frase por frase: dá para mudar o texto e a hora em que ela
 entra e sai (digitando, em passos de 0,1 s ou tocando com folga e apertando **aqui**; o ▶ toca exatamente
 o trecho marcado), criar e apagar
-frases.
+frases. **Voltar à versão anterior** desfaz o último salvamento; as últimas 10 versões ficam guardadas.
 
 ## Cores por cantor
 
-No editor da letra (**corrigir**), cada frase tem seis bolinhas de cor em "Canta". Uma bolinha pinta a
+No editor da letra (**corrigir letra**), cada frase tem seis bolinhas de cor em "Canta". Uma bolinha pinta a
 frase com a cor de quem a canta; duas ou mais misturam as cores num degradê, para quem canta junto.
 Sem nenhuma bolinha, a frase fica com a cor padrão. Aparece no PC e na TV.
 
 ## Segurança
 
-Feito para rede de casa, em HTTP sem criptografia: não exponha à internet. Convidado do QR só busca,
-pede e tira o próprio pedido (o código vence em 6 horas e pode ser desligado). A TV só vê e
-toca. Apagar, renomear e trocar letra, só no computador do karaokê. Pelo celular, cada um corrige só a
-letra das músicas novas que ele mesmo mandou.
+Feito para rede de casa, em HTTP sem criptografia: não exponha à internet. Convidado do QR busca,
+pede, entra na vez, controla a música da tela dele e corrige letras (o código vence em 6 horas e pode ser desligado). A TV só vê e
+toca. Apagar, renomear e trocar letra, só no computador do karaokê.
 
 ## Desenvolvimento
 

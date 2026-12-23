@@ -4,6 +4,7 @@ import { createLane } from "./lane.js";
 import { cue, fill, leadIn, approach, rollLines } from "./sync.js";
 import { artistName, shortTitle } from "./title.js";
 import { toast } from "./toast.js";
+import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
 
 const $ = (selector) => document.querySelector(selector);
 const screen = new URLSearchParams(location.search).get("tela") ?? "";
@@ -14,8 +15,9 @@ const STATES = { fila: "na fila de preparo", baixando: "baixando", separando: "s
 
 let songs = [];
 let queue = [];
+let turns = []; // a vez de cada um, pedida no celular
 let computer = true;
-let now = null; // { song, timing, drawn, filling }
+let now = null; // { song, name, timing, drawn, filling }
 let waiting = null; // contagem antes do play
 const MODES = { tv: "Só o instrumental", apoio: "Com vocais de apoio", guia: "Original, com a voz" };
 let mode = localStorage.getItem("mode");
@@ -33,8 +35,8 @@ const say = (text, options) => toast(text, options);
 
 // modo leve: se o aparelho não acompanha, a TV larga os enfeites sozinha. ?leve=1 força, ?leve=0 desfaz
 const wanted = new URLSearchParams(location.search).get("leve");
-if (wanted !== null) localStorage.setItem("lite", wanted === "1" ? "1" : "0");
-let lite = localStorage.getItem("lite") === "1";
+if (wanted !== null) localStorage.setItem("leve", wanted === "1" ? "1" : "0");
+let lite = localStorage.getItem("leve") === "1"; // o automático vale só até fechar o app
 document.body.classList.toggle("lite", lite);
 const frames = []; // intervalos entre quadros enquanto a música toca
 function watchFrames(now) {
@@ -47,15 +49,15 @@ function watchFrames(now) {
   frames.length = 0;
   if (median > 28) { // o stick costuma fechar em 19 ms; passou disso, não dá conta
     lite = true;
-    localStorage.setItem("lite", "1");
     document.body.classList.add("lite");
     say("Modo leve ligado: sem enfeites para a música rodar solta", { icon: "info" });
   }
 }
 
-async function api(path, method = "GET") {
+async function api(path, method = "GET", body) {
   const joint = path.includes("?") ? "&" : "?";
-  const response = await fetch(`/api/${path}${joint}tela=${encodeURIComponent(screen)}`, { method });
+  const response = await fetch(`/api/${path}${joint}tela=${encodeURIComponent(screen)}`,
+    { method, headers: body && { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
   if (response.status === 403) throw new Error("A TV perdeu o acesso. Feche e abra o app de novo.");
   if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail ?? "O karaokê não respondeu.");
   return response.json();
@@ -70,7 +72,7 @@ async function paint(art) {
   $("#sleeve").style.backgroundImage = url;
   const found = art && (await paletteFrom(art));
   if (art !== painted) return;
-  // cores dos cantores tiradas da capa (usadas só nos visuais novos, que definem --singer-N)
+  // cores dos cantores tiradas da capa
   (found?.hues ?? [210, 350, 140]).forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
   // a marca fica: âmbar de abajur nos destaques; a capa tinge o verde (matiz) e o brilho
   document.documentElement.style.setProperty("--hue", found ? found.accent.match(/\d+/)[0] : "168");
@@ -86,7 +88,7 @@ function feature(song) {
 // "9 de 16" e o esmaecido nas pontas mostram que a lista continua
 function showPlace(button) {
   const buttons = [...document.querySelectorAll("#list button")];
-  $("#place").textContent = buttons.length > 1 ? `${buttons.indexOf(button) + 1} de ${buttons.length}` : "";
+  $("#place").textContent = buttons.length > 1 ? `${ORDERS[order]}, ${buttons.indexOf(button) + 1} de ${buttons.length}` : "";
   const list = $("#list");
   list.style.setProperty("--fade-top", list.scrollTop > 2 ? "6vh" : "0px");
   list.style.setProperty("--fade-bottom", list.scrollTop + list.clientHeight < list.scrollHeight - 2 ? "6vh" : "0px");
@@ -123,6 +125,7 @@ function stopTitle() {
 function row(key, song, label, detail, action) {
   const button = el("button", { type: "button" }, el("b", {}, el("span", {}, label)), el("small", {}, detail));
   button.dataset.key = key;
+  button.dataset.song = song.id;
   button.onfocus = () => {
     feature(song);
     button.scrollIntoView({ block: "nearest" });
@@ -134,14 +137,45 @@ function row(key, song, label, detail, action) {
   return el("li", {}, button);
 }
 
+const ORDERS = { novas: "Mais novas", cantadas: "Mais cantadas", favoritas: "Favoritas" };
+let order = "novas";
+
+function ordered(kind) {
+  const ready = songs.filter((s) => s.state === "pronta").reverse(); // mais nova primeiro
+  if (kind === "cantadas") return ready.sort((a, b) => b.vezes - a.vezes);
+  return kind === "favoritas" ? ready.filter((s) => s.favorita) : ready;
+}
+
+function turnOrder(step) {
+  const kinds = Object.keys(ORDERS).filter((kind) => kind === "novas" || ordered(kind).length);
+  order = kinds[(kinds.indexOf(order) + step + kinds.length) % kinds.length];
+  document.activeElement?.blur();
+  showHome();
+}
+
+async function toggleFavorite() {
+  const song = songs.find((s) => s.id === document.activeElement?.dataset.song);
+  if (!song) return;
+  song.favorita = !song.favorita;
+  say(song.favorita ? "Marcada como favorita" : "Saiu das favoritas");
+  await api(`songs/${song.id}/favorita`, "PUT", { favorita: song.favorita }).catch((error) => say(error.message, { error: true }));
+  if (!ordered(order).length) order = "novas";
+  showHome();
+}
+
 function showHome() {
-  const next = JSON.stringify([songs, queue]);
+  const next = JSON.stringify([songs, queue, turns, order]);
   if (next === shown) return;
   shown = next;
   const held = document.activeElement?.dataset?.key;
   const rows = [];
-  for (const song of songs.filter((s) => s.state === "pronta").reverse()) {
-    rows.push(row(song.id, song, shortTitle(song.title, song.channel), artistName(song.channel), () => play(song)));
+  for (const entry of turns) {
+    const song = songs.find((s) => s.id === entry.song_id);
+    if (song) rows.push(row(entry.item, song, shortTitle(song.title, song.channel), `vez de ${entry.name}`, () => take(entry)));
+    if (song) rows.at(-1).firstChild.classList.add("turn");
+  }
+  for (const song of ordered(order)) {
+    rows.push(row(song.id, song, shortTitle(song.title, song.channel), `${song.favorita ? "★ " : ""}${artistName(song.channel)}`, () => play(song)));
   }
   $("#list").replaceChildren(...rows);
   const buttons = [...document.querySelectorAll("#list button")];
@@ -159,13 +193,14 @@ function showHome() {
 
 async function refresh() {
   let room, status;
-  [songs, queue, status, room] = await Promise.all([api("songs"), api("queue"), api("status"), api("room")]);
+  [songs, queue, turns, status, room] = await Promise.all([api("songs"), api("queue"), api("vez"), api("status"), api("room")]);
   computer = status.computer;
   $("#off").hidden = computer || !!now;
   if (room && !room.open && !room.off) room = await api("room", "POST");
   $("#invite").hidden = !room?.open;
   if (room?.open && $("#qr").src !== room.qr) $("#qr").src = room.qr;
-  else showHome();
+  showHome();
+  if (now) tell(); // se o servidor reiniciou, ele volta a saber o que toca
 }
 
 function stopWaiting() {
@@ -200,10 +235,14 @@ const after = (kind) => {
   return kinds[(kinds.indexOf(kind) + 1) % kinds.length];
 };
 
+let tone = 0; // semitons
+let speed = 100; // % da velocidade original
+const track = (kind, at = tone) => `/api/songs/${now.song.id}/audio/${kind}?v=2${at ? `&tom=${at}` : ""}&tela=${encodeURIComponent(screen)}`;
+
 function source(player, kind) {
-  player.src = `/api/songs/${now.song.id}/audio/${kind}?v=2&tela=${encodeURIComponent(screen)}`;
+  player.src = track(kind);
   player.volume = player === audio ? 1 : 0;
-  player.playbackRate = 1;
+  player.defaultPlaybackRate = player.playbackRate = speed / 100; // trocar o src volta ao "default"
 }
 
 let fading;
@@ -220,17 +259,114 @@ function follow() {
   if (audio.paused || shadow.paused || audio.volume < 1 || shadow.seeking || shadow.readyState < 3) return;
   const behind = audio.currentTime - shadow.currentTime;
   if (Math.abs(behind) > 0.3) shadow.currentTime = audio.currentTime;
-  const rate = Math.abs(behind) < 0.02 ? 1 : 1 + Math.max(-0.05, Math.min(0.05, Math.round(behind * 100) / 100));
+  const nudge = Math.abs(behind) < 0.02 ? 0 : Math.max(-0.05, Math.min(0.05, Math.round(behind * 100) / 100));
+  const rate = speed / 100 + nudge;
   if (shadow.playbackRate !== rate) shadow.playbackRate = rate;
 }
 
-async function play(song) {
-  const turn = { song, drawn: null, filling: [] };
+// ---------- tom, velocidade e controle pelo celular ----------
+
+const tell = stageTeller(screen, () => now && !upcoming && { song_id: now.song.id, nome: now.name, pausado: audio.paused && !waiting, tom: wantedTone, velocidade: speed });
+
+let wantedTone = 0;
+let toneTimer;
+function askTone(value) {
+  wantedTone = clampTone(value);
+  say(toneName(wantedTone), { ms: 5000 });
+  tell();
+  clearTimeout(toneTimer);
+  toneTimer = setTimeout(applyTone, 700); // vários toques seguidos viram uma troca só
+}
+
+// a música segue no tom antigo enquanto o servidor prepara o novo
+async function applyTone() {
+  const [turn, value] = [now, wantedTone];
+  if (!turn || value === tone) return;
+  try {
+    const ready = await fetch(track(mode, value), { headers: { Range: "bytes=0-1" } });
+    if (!ready.ok) throw new Error("Não consegui mudar o tom agora.");
+  } catch (error) {
+    if (now !== turn) return;
+    wantedTone = tone;
+    tell();
+    return say(error.message, { error: true });
+  }
+  if (now !== turn || value !== wantedTone) return;
+  const [at, playing] = [audio.currentTime, !audio.paused];
+  tone = value;
+  load();
+  for (const player of players) player.currentTime = at;
+  if (playing) start();
+}
+
+function setSpeed(value) {
+  speed = clampSpeed(value);
+  for (const player of players) player.defaultPlaybackRate = player.playbackRate = speed / 100;
+  say(speed === 100 ? "Velocidade original" : `Velocidade ${speed}%`);
+  tell();
+}
+
+listenRemote(screen, ({ acao, valor }) => {
+  if (!now?.timing) return;
+  if (acao === "encerrar") return upcoming ? startNext() : finish();
+  if (upcoming) return;
+  if (acao === "pausa") toggle();
+  if (acao === "voz") nextMode();
+  if (acao === "tom") askTone(valor ?? 0);
+  if (acao === "velocidade") setSpeed(valor ?? 100);
+});
+
+// ---------- a seguir ----------
+
+let upcoming = null; // { entry, timer } entre uma música e outra
+
+function finish() {
+  const entry = turns.find((t) => songs.some((s) => s.id === t.song_id));
+  if (!entry) return leaveStage();
+  stopWaiting();
+  pause();
+  let left = 10;
+  $("#nextWho").textContent = entry.name;
+  $("#nextTitle").textContent = shortTitle(entry.title, entry.channel);
+  const show = () => ($("#nextIn").textContent = `Começa em ${left}. OK começa já, Voltar sai.`);
+  show();
+  $("#next").hidden = false;
+  upcoming = { entry, timer: setInterval(() => {
+    left -= 1;
+    if (left > 0) show();
+    else startNext();
+  }, 1000) };
+  tell();
+}
+
+function closeNext() {
+  clearInterval(upcoming?.timer);
+  upcoming = null;
+  $("#next").hidden = true;
+}
+
+function startNext() {
+  const { entry } = upcoming;
+  closeNext();
+  take(entry);
+}
+
+function take(entry) {
+  turns = turns.filter((t) => t !== entry);
+  api(`vez/${entry.item}`, "DELETE").catch(() => {}); // já saiu da lista: toca do mesmo jeito
+  play(songs.find((s) => s.id === entry.song_id), entry.name);
+}
+
+async function play(song, name = "") {
+  const turn = { song, name, drawn: null, filling: [] };
   now = turn;
+  clearTimeout(toneTimer);
+  [tone, wantedTone, speed] = [0, 0, 100];
   try {
     turn.timing = await api(`songs/${song.id}/timing`);
   } catch (error) {
-    if (now === turn) now = null;
+    if (now === turn && $("#stage").hidden) now = null;
+    else if (now === turn) leaveStage();
     return say(error.message);
   }
   if (now !== turn) return; // saiu ou trocou enquanto carregava
@@ -240,7 +376,7 @@ async function play(song) {
   $("#off").hidden = true;
   $("#paused").hidden = true;
   document.body.classList.add("playing");
-  $("#songTitle").textContent = shortTitle(song.title, song.channel);
+  $("#songTitle").textContent = `${name ? `${name}: ` : ""}${shortTitle(song.title, song.channel)}`;
   $("#roll").replaceChildren();
   $("#roll").lines = null;
   $("#progress i").style.transform = "scaleX(0)";
@@ -255,10 +391,13 @@ async function play(song) {
   const seconds = leadIn(turn.timing);
   if (seconds) countdown(seconds, start);
   else start();
+  tell();
 }
 
 function toHome() {
   stopWaiting();
+  closeNext();
+  clearTimeout(toneTimer);
   for (const player of players) {
     player.removeAttribute("src");
     player.load();
@@ -268,6 +407,7 @@ function toHome() {
   $("#stage").hidden = true;
   $("#home").hidden = false;
   document.body.classList.remove("playing");
+  tell();
   showHome();
 }
 
@@ -304,8 +444,12 @@ function tick(stamp) {
 }
 
 for (const player of players) {
-  player.onended = () => player === audio && leaveStage();
-  player.onplay = () => ($("#paused").hidden = true);
+  player.onended = () => player === audio && finish();
+  player.onplay = () => {
+    $("#paused").hidden = true;
+    if (player === audio) tell();
+  };
+  player.onpause = () => player === audio && now && tell();
   player.onerror = () => {
     if (player !== audio || !now || !player.getAttribute("src")) return;
     say("Essa música ainda não tem o áudio da TV. Ligue o computador e espere um pouco.", { error: true });
@@ -354,7 +498,7 @@ function nextMode() {
   localStorage.setItem("mode", mode);
   [audio, shadow] = [shadow, audio];
   if (Math.abs(audio.currentTime - shadow.currentTime) > 0.15 || audio.paused) audio.currentTime = shadow.currentTime;
-  audio.playbackRate = 1;
+  audio.playbackRate = speed / 100;
   if (!shadow.paused) audio.play().catch(() => {});
   const from = audio.volume;
   let step = 0;
@@ -389,22 +533,19 @@ function move(step) {
 }
 
 const STAGE_KEYS = { Enter: toggle, " ": toggle, MediaPlayPause: toggle, ArrowLeft: rewind, MediaRewind: rewind, ArrowRight: forward, MediaFastForward: forward, MediaTrackNext: forward, ArrowUp: nextMode, ArrowDown: toggleNotes, Escape: leaveStage, Backspace: leaveStage, GoBack: leaveStage };
-const HOME_KEYS = { ArrowUp: () => move(-1), ArrowDown: () => move(1), ArrowRight: () => nextVisual(), ArrowLeft: () => nextVisual() };
+const HOME_KEYS = { ArrowUp: () => move(-1), ArrowDown: () => move(1), ArrowRight: () => turnOrder(1), ArrowLeft: () => turnOrder(-1) };
 
-// visuais da TV: setas esquerda/direita na lista trocam (ou V); "atual" é o desenho antigo
-const VISUAIS = [["atual", "Atual"], ["abajur", "Abajur"], ["encarte", "Encarte"], ["barras", "Barras"], ["mix-a", "Barras com Luz"], ["mix-b", "Barras com Papel"]];
-const setVisual = (v) => { document.body.dataset.visual = v; localStorage.setItem("visual", v); };
-setVisual(new URLSearchParams(location.search).get("visual") || localStorage.getItem("visual") || "mix-b"); // Papel é o visual padrão
-function nextVisual() {
-  const at = VISUAIS.findIndex(([v]) => v === document.body.dataset.visual);
-  const [v, name] = VISUAIS[(at + 1) % VISUAIS.length];
-  setVisual(v);
-  say(`Visual: ${name}`, { icon: "info" });
-}
+const TONES = [0, 1, 2, 3, 4, -4, -3, -2, -1]; // a ordem do botão ≡
 
 document.onkeydown = (event) => {
-  if (event.key === "0") return setVisual("mix-b"); // volta ao Papel (padrão)
-  if (event.key === "ContextMenu" || event.keyCode === 82 || event.key === "v") return nextVisual();
+  const menu = event.key === "ContextMenu" || event.keyCode === 82 || event.key === "m"; // o botão ≡ do controle
+  if (upcoming) {
+    event.preventDefault();
+    if (event.key === "Enter" || event.key === " ") startNext();
+    else if (STAGE_KEYS[event.key] === leaveStage) leaveStage();
+    return;
+  }
+  if (menu) return now ? askTone(TONES[(TONES.indexOf(wantedTone) + 1) % TONES.length]) : toggleFavorite();
   if (now) showKeys();
   const action = (now ? STAGE_KEYS : HOME_KEYS)[event.key];
   if (!action) return;

@@ -70,7 +70,7 @@ def test_the_phone_page_gets_every_file_it_needs(env, path):
 
 def test_guest_sees_if_the_computer_is_on_but_no_address(env):
     client, host, _, _ = env
-    assert client().get("/api/status").json() == {"computer": True}
+    assert client().get("/api/status").json() == {"computer": True, "agora": None}
     assert host.get("/api/status").json() == {"computer": True, "you": "127.0.0.1"}
 
 

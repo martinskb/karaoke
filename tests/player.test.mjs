@@ -59,3 +59,35 @@ test("com espera, o som só começa depois e a contagem sabe quanto falta", asyn
   player.play(3); // no meio da música não há espera
   assert.deepEqual(started[0], [0.05, 4]);
 });
+
+test("mais devagar, o arquivo é mais longo mas o tempo é o da música original", async () => {
+  let ctx, asked = [], started = [];
+  globalThis.fetch = async (url) => (asked.push(url), { ok: true, arrayBuffer: async () => null });
+  globalThis.AudioContext = class {
+    currentTime = 0;
+    constructor() { ctx = this; }
+    decodeAudioData = async () => ({ duration: 125 }); // 100 s a 80%
+    resume() {}
+    close() {}
+  };
+  globalThis.AudioBufferSourceNode = class {
+    connect() {}
+    stop() {}
+    start(when, offset) { started.push(offset); }
+  };
+  const player = await createPlayer("x", { tone: -2, speed: 80 });
+  assert.ok(asked.every((url) => url.includes("&tom=-2&vel=80")));
+  assert.equal(player.duration, 100);
+  player.seek(40);
+  player.play();
+  assert.equal(started[0], 50);
+  ctx.currentTime = 10.05;
+  assert.equal(Math.round(player.position()), 48);
+});
+
+test("sem a faixa compactada, usa a grande", async () => {
+  const asked = [];
+  globalThis.fetch = async (url) => (asked.push(url), { status: /tv|coro|voz/.test(url) ? 404 : 200, ok: !/tv|coro|voz/.test(url), arrayBuffer: async () => null });
+  await createPlayer("x");
+  assert.ok(["instrumental", "backing", "lead"].every((name) => asked.some((url) => url.includes(`/${name}?`))));
+});

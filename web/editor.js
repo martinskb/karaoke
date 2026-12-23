@@ -47,6 +47,11 @@ const make = (tag, props, ...children) => {
 const button = (text, onclick, label) => make("button", { type: "button", textContent: text, onclick, ariaLabel: label ?? text });
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
+const fit = (box) => {
+  box.style.height = "auto";
+  box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+};
+
 export async function editLyrics({ id, title, api }) {
   const timing = await api(`songs/${id}/timing`);
   const audio = new Audio(`/api/songs/${id}/audio/guia?v=2`);
@@ -108,9 +113,11 @@ export async function editLyrics({ id, title, api }) {
     };
     const step = (set, edge, by) => button(`${by > 0 ? "+" : "−"}${String(Math.abs(by)).replace(".", ",")}`,
       () => set(row[edge] + by), `${by > 0 ? "Mais tarde" : "Mais cedo"} ${Math.abs(by)} segundo`);
-    const input = make("input", { value: row.text, maxLength: 300, ariaLabel: "Frase" });
+    // caixa que cresce: frase comprida aparece inteira, em quantas linhas precisar
+    const input = make("textarea", { value: row.text, rows: 1, maxLength: 300, ariaLabel: "Frase" });
     input.oninput = () => {
-      row.text = input.value;
+      row.text = input.value = input.value.replace(/\n+/g, " ");
+      fit(input);
       changed = true;
     };
     const play = button("▶", () => {
@@ -143,7 +150,7 @@ export async function editLyrics({ id, title, api }) {
           const added = { start: row.end, end: row.end + 2, text: "", singers: [...row.singers] };
           rows.splice(rows.indexOf(row) + 1, 0, added);
           li.after(item(added));
-          li.nextSibling.querySelector("input").focus();
+          li.nextSibling.querySelector("textarea").focus();
         }, "Nova frase depois desta"),
         button("apagar", () => {
           rows.splice(rows.indexOf(row), 1);
@@ -172,6 +179,17 @@ export async function editLyrics({ id, title, api }) {
     dialog.close();
     dialog.remove();
   };
+  const back = async () => {
+    if (!confirm("Voltar à versão anterior desta letra? O que está agora se perde.")) return;
+    try {
+      await api(`songs/${id}/timing/voltar`, "POST");
+      changed = false;
+      close();
+      await editLyrics({ id, title, api });
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
   const save = async () => {
     try {
       await api(`songs/${id}/timing`, "PUT", { source: timing.source, offset: timing.offset, lines: rebuild(rows) });
@@ -187,7 +205,8 @@ export async function editLyrics({ id, title, api }) {
   };
   dialog.append(
     make("header", {}, make("h2", { textContent: title }), button("Salvar", save), button("Fechar", close)),
-    status, list);
+    status, list, button("Voltar à versão anterior", back));
   document.body.append(dialog);
   dialog.showModal();
+  list.querySelectorAll("textarea").forEach(fit);
 }

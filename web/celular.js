@@ -1,5 +1,6 @@
 import { paletteFrom } from "./palette.js";
-import { shortTitle } from "./title.js";
+import { artistName, shortTitle } from "./title.js";
+import { clampSpeed, clampTone, toneName } from "./remote.js";
 
 const $ = (selector) => document.querySelector(selector);
 const STATES = {
@@ -62,19 +63,25 @@ $("#rename").onclick = () => {
 $("#search").onsubmit = async (event) => {
   event.preventDefault();
   const { q, language } = Object.fromEntries(new FormData(event.target));
+  $("#readyBox").hidden = true;
   $("#results").replaceChildren(...[1, 2, 3].map(() => el("li", { className: "skeleton", ariaHidden: "true" })));
   let found = [];
   try {
     found = await api(`search?q=${encodeURIComponent(q)}`);
   } finally {
-    $("#results").replaceChildren(...found.map((video) => {
+    if (!found.length) {
+      $("#results").replaceChildren();
+      $("#readyBox").hidden = false;
+      say("Nada encontrado.");
+    } else $("#results").replaceChildren(...found.map((video) => {
+      if (songs.some((s) => s.id === video.id)) return readyRow(songs.find((s) => s.id === video.id));
       const add = el("button", { type: "button" }, "Baixar");
       add.onclick = async () => {
         add.disabled = true;
         try {
           const { item } = await api("queue", "POST", { song_id: video.id, name: localStorage.getItem("name"), language });
-          $("#results").replaceChildren();
-          say(item === null ? "Essa já está pronta. É só escolher na TV." : "Baixando. Quando terminar, aparece na TV.");
+          clearSearch();
+          say(item === null ? "Essa já está pronta. Toque em Cantar." : "Baixando. Quando terminar, é só tocar em Cantar.");
           if (item !== null) go("fila");
           await refresh();
         } finally {
@@ -87,7 +94,87 @@ $("#search").onsubmit = async (event) => {
   }
 };
 
-// a capa do que está baixando pinta a página
+function clearSearch() {
+  $("#search [name=q]").value = "";
+  $("#results").replaceChildren();
+  $("#readyBox").hidden = false;
+  listReady();
+}
+
+// ---------- prontas: digitar filtra, "Cantar" entra na vez ----------
+
+let songs = [];
+const matches = (song, term) => `${song.title} ${song.channel ?? ""}`.toLowerCase().includes(term.trim().toLowerCase());
+const cover = (song) => el("img", { className: "cover", alt: "", loading: "lazy", src: song.art || "icone.svg",
+  onerror() { this.onerror = null; this.src = "icone.svg"; } });
+
+function readyRow(song) {
+  const sing = el("button", { type: "button" }, "Cantar");
+  sing.onclick = async () => {
+    sing.disabled = true;
+    try {
+      await api("vez", "POST", { song_id: song.id, name: localStorage.getItem("name") });
+      clearSearch();
+      say("Você entrou na vez.");
+      go("fila");
+      await refresh();
+    } finally {
+      sing.disabled = false;
+    }
+  };
+  return el("li", {}, cover(song), el("span", {}, el("b", {}, shortTitle(song.title, song.channel)), el("small", {}, artistName(song.channel))), sing);
+}
+
+function listReady() {
+  const found = songs.filter((s) => matches(s, $("#search [name=q]").value)).reverse(); // mais nova primeiro
+  $("#ready").replaceChildren(...found.map(readyRow));
+  $("#readyEmpty").hidden = found.length > 0;
+  $("#readyEmpty").textContent = songs.length ? "Nenhuma pronta com esse nome. Toque em Buscar para baixar." : "Nenhuma música pronta ainda.";
+}
+$("#search [name=q]").oninput = () => {
+  $("#results").replaceChildren();
+  $("#readyBox").hidden = false;
+  listReady();
+};
+
+// ---------- controle da tela ----------
+
+let live = null; // o que a tela do QR está tocando
+const touch = (acao, valor) => api("palco", "POST", { acao, valor }).then(() => setTimeout(refresh, 400));
+$("#livePause").onclick = () => touch("pausa");
+$("#liveVoice").onclick = () => touch("voz");
+$("#liveEnd").onclick = () => confirm("Encerrar a música que está tocando?") && touch("encerrar");
+document.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => {
+  const kind = b.dataset.step;
+  live[kind] = (kind === "tom" ? clampTone : clampSpeed)(live[kind] + Number(b.dataset.by));
+  showLive(); // já mostra: a tela confirma em seguida
+  return touch(kind, live[kind]);
+}));
+
+function showLive() {
+  $("#live").hidden = !live;
+  if (!live) return;
+  $("#liveTitle").textContent = shortTitle(live.title);
+  $("#liveWho").textContent = live.nome ? `com ${live.nome}` : "";
+  $("#livePause").textContent = live.pausado ? "Continuar" : "Pausar";
+  $("#liveTone").textContent = toneName(live.tom).replace("Tom ", "");
+  $("#liveSpeed").textContent = `${live.velocidade}%`;
+}
+
+function showTurns(turns) {
+  $("#turns").replaceChildren(...turns.map((entry) => {
+    const row = el("li", {}, cover(entry), el("span", {}, el("b", {}, entry.mine ? "Você" : entry.name), el("small", {}, shortTitle(entry.title, entry.channel))));
+    if (entry.mine) {
+      const out = el("button", { type: "button", className: "quiet" }, "Sair");
+      out.onclick = () => api(`vez/${entry.item}`, "DELETE").then(refresh);
+      row.append(out);
+    }
+    return row;
+  }));
+  $("#turnsEmpty").hidden = turns.length > 0;
+}
+
+// a capa do que está tocando ou baixando pinta a página
 let painted;
 async function paint(art) {
   if (art === painted) return;
@@ -108,36 +195,42 @@ function go(tab) {
 document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => go(b.dataset.go)));
 let shown = "";
 // todas as músicas prontas; o editor só é carregado na hora
-let fixable = "", songsToFix = [];
+let known = "";
 function listFixable() {
-  const term = $("#filter").value.trim().toLowerCase();
-  const shownSongs = songsToFix.filter(({ title }) => title.toLowerCase().includes(term));
+  const shownSongs = songs.filter((s) => matches(s, $("#filter").value));
   $("#fixEmpty").hidden = shownSongs.length > 0;
-  $("#fixEmpty").textContent = songsToFix.length ? "Nenhuma música com esse nome." : "Nenhuma música pronta ainda.";
-  $("#fixable").replaceChildren(...shownSongs.map(({ id, title }) => {
+  $("#fixEmpty").textContent = songs.length ? "Nenhuma música com esse nome." : "Nenhuma música pronta ainda.";
+  $("#fixable").replaceChildren(...shownSongs.map(({ id, title, art }) => {
     const open = el("button", { type: "button", className: "quiet" }, "Corrigir");
-    open.onclick = async () => (await import("./editor.js")).editLyrics({ id, title, api }).catch((e) => say(e.message, true));
+    open.onclick = async () => {
+      const found = art && (await paletteFrom(art)); // as bolinhas dos cantores nas cores da capa
+      found?.hues?.forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
+      await (await import("./editor.js")).editLyrics({ id, title, api }).catch((e) => say(e.message, true));
+    };
     return el("li", {}, el("span", {}, el("b", {}, shortTitle(title))), open);
   }));
 }
 $("#filter").oninput = listFixable;
-async function showFixable() {
-  const songs = await api("editaveis");
-  const next = JSON.stringify(songs);
-  if (next === fixable) return;
-  fixable = next;
-  songsToFix = songs;
+function showSongs(list) {
+  const next = JSON.stringify(list);
+  if (next === known) return;
+  known = next;
+  songs = list;
   listFixable();
+  listReady();
 }
 async function refresh() {
-  if ($("#room").hidden) return;
-  const [queue, { computer }] = await Promise.all([api("queue"), api("status")]);
-  await showFixable();
+  if ($("#room").hidden || document.hidden) return;
+  const [queue, turns, { computer, agora }, list] = await Promise.all([api("queue"), api("vez"), api("status"), api("editaveis")]);
+  showSongs(list);
   $("#off").hidden = computer;
-  const next = JSON.stringify([queue, computer]);
+  const next = JSON.stringify([queue, turns, agora, computer]);
   if (next === shown) return;
   shown = next;
-  paint(queue[0]?.art);
+  live = agora ?? null;
+  showLive();
+  showTurns(turns);
+  paint((live ?? turns[0] ?? queue[0])?.art);
   $("#queue").replaceChildren(...queue.map((entry) => {
     const who = entry.mine ? "você" : entry.name;
     const text = !computer && !DONE.includes(entry.state) ? "espera o computador ligar" : STATES[entry.state] ?? entry.state;
@@ -152,10 +245,11 @@ async function refresh() {
     }
     return row;
   }));
-  $("#queueEmpty").hidden = queue.length > 0;
-  $("#badge").hidden = !queue.length;
-  $("#badge").textContent = queue.length;
+  $("#downloads").hidden = !queue.length;
+  $("#badge").hidden = !(queue.length + turns.length);
+  $("#badge").textContent = queue.length + turns.length;
 }
 
 enter();
+document.addEventListener("visibilitychange", () => refresh().catch(() => {}));
 setInterval(() => refresh().catch((error) => say(error.message, true)), 3000);

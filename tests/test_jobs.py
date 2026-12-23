@@ -76,7 +76,7 @@ def test_gpu_failure_sets_erro(env):
 def test_start_requeues_interrupted(env):
     lib, jobs, _, mp = env
     lib.create(dict(lib.get(ID), id="b" * 11, state="pronta"))
-    for name in ("melody.json", "apoio.m4a"):  # completa: não volta para a fila
+    for name in ("melody.json", "voz.m4a"):  # completa: não volta para a fila
         (lib.dir("b" * 11) / name).write_text("{}")
     lib.update(ID, state="separando")
     mp.setattr(jobs_mod.threading.Thread, "start", lambda self: None)
@@ -243,3 +243,10 @@ def test_pasted_text_is_shown_with_the_heard_times(env):
     timing = lib.read_timing(ID)
     assert timing["source"] == "palavra", lib.get(ID)["error"]
     assert [(l["text"], l["start"]) for l in timing["lines"]] == [("Deixa a fera", 10.0), ("Girar!", 13.0)]
+
+
+def test_a_stuck_step_fails_the_song_with_a_clear_reason(env):
+    lib, jobs, _, _ = env
+    jobs.run = raiser(subprocess.TimeoutExpired("x", 900, stderr=b"lixo"))
+    jobs.process(ID)
+    assert lib.get(ID)["state"] == "erro" and "15 minutos" in lib.get(ID)["error"]

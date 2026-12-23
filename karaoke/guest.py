@@ -17,12 +17,12 @@ from karaoke.queue import Full
 
 # tudo que não está aqui é negado ao convidado
 GUEST_ROUTES = [
-    ("GET", r"/(celular\.(html|js|css)|icone\.svg|icone-180\.png|manifest\.webmanifest|palette\.js|title\.js)"),
+    ("GET", r"/(celular\.(html|js|css)|icone\.svg|icone-180\.png|manifest\.webmanifest|palette\.js|title\.js|remote\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
-    ("GET", r"/api/(search|queue|status)"),
+    ("GET", r"/api/(search|queue|status|vez)"),
     ("GET", r"/api/songs/[\w-]{11}/art"),
-    ("POST", r"/api/queue"),
-    ("DELETE", r"/api/queue/[\w-]+"),
+    ("POST", r"/api/(queue|vez|palco)"),
+    ("DELETE", r"/api/(queue|vez)/[\w-]+"),
 ]
 # corrigir letra pelo celular: de qualquer música pronta (só com o QR valendo)
 EDIT_ROUTES = [
@@ -30,15 +30,17 @@ EDIT_ROUTES = [
     ("GET", r"/api/editaveis"),
     ("GET", r"/api/songs/[\w-]{11}/(timing|audio/guia)"),
     ("PUT", r"/api/songs/[\w-]{11}/timing"),
+    ("POST", r"/api/songs/[\w-]{11}/timing/voltar"),
 ]
 # a TV vê, toca e pula; não mexe na biblioteca
 TV_ROUTES = [
-    ("GET", r"/(tv(-visuais)?\.(html|js|css)|sync\.js|singers\.js|toast\.(js|css)|icone\.svg|palette\.js|title\.js|lane\.js|score\.js)"),
+    ("GET", r"/(tv(-visuais)?\.(html|js|css)|sync\.js|singers\.js|toast\.(js|css)|icone\.svg|palette\.js|title\.js|lane\.js|score\.js|remote\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
-    ("GET", r"/api/(songs|queue|status|room)"),
+    ("GET", r"/api/(songs|queue|status|room|vez|palco)"),
     ("GET", r"/api/songs/[\w-]{11}/(timing|melody|art|audio/(tv|apoio|guia))"),
-    ("POST", r"/api/room"),
-    ("DELETE", r"/api/queue/[\w-]+"),
+    ("POST", r"/api/(room|palco/agora)"),
+    ("PUT", r"/api/songs/[\w-]{11}/favorita"),
+    ("DELETE", r"/api/(queue|vez)/[\w-]+"),
 ]
 SCREEN = re.compile(r"[a-z0-9-]{1,12}")  # nome da tela; vazio é o computador
 MAX_PREPARING = 10
@@ -106,14 +108,6 @@ def is_tv(text: str, key: str | None) -> bool:
     return bool(key) and secrets.compare_digest(text.encode(), tv_key(key).encode())
 
 
-def brought_by(library, id: str) -> str:
-    """Aparelho que trouxe a música. Fica num arquivo à parte: a ficha vai para a TV e o computador."""
-    try:
-        return (library.dir(id) / "dono").read_text()
-    except OSError:
-        return ""
-
-
 def add_gate(app: FastAPI, library, lan, invite: Invite, key: str | None = None, tv_secret: str | None = None):
     searches = defaultdict(deque)
 
@@ -154,7 +148,7 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
         on = jobs.online() if hasattr(jobs, "online") else True
         if request.state.owner:
             extra = {"screen": request.state.screen} if request.state.screen else {}
-            return {"computer": on} | extra
+            return {"computer": on, "agora": app.state.playing(request.state.screen)} | extra
         return {"computer": on, "you": request.client.host}
 
     @app.get("/entrar")
@@ -199,8 +193,8 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
 
     @app.get("/api/editaveis")
     def editable(request: Request):
-        # só id e nome: o resto da ficha da música não é para convidado
-        return [{"id": s["id"], "title": s["title"]} for s in library.list() if s["state"] == "pronta"]
+        # só o que a lista mostra: o resto da ficha da música não é para convidado
+        return [{k: s.get(k) for k in ("id", "title", "channel", "art")} for s in library.list() if s["state"] == "pronta"]
 
     @app.delete("/api/room")
     def close_room(request: Request):
@@ -248,8 +242,6 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
             queue.remove(item["item"])
             raise HTTPException(422, refused)
         library.create(video | {"language": new.language, "state": "fila", "error": None, "lyrics": None, "art": None})
-        if owner:
-            (library.dir(new.song_id) / "dono").write_text(owner)
         jobs.add(new.song_id)
         return item
 

@@ -10,6 +10,7 @@ from karaoke import compact, lyrics, romaji, youtube
 from karaoke.timing import choose, shifted, spread, sung, tidy, with_speech
 
 DONE = ("pronta", "sem_letra", "erro")
+LIMIT = 900  # s por etapa: uma música travada não segura as outras
 log = logging.getLogger(__name__)
 
 
@@ -45,7 +46,7 @@ class Jobs:
         for meta in self.library.list():
             # música pronta de antes: refaz só o que falta (melodia da pontuação, áudio da TV)
             old = meta["state"] == "pronta" and not all(
-                (self.library.dir(meta["id"]) / name).exists() for name in ("melody.json", "apoio.m4a"))
+                (self.library.dir(meta["id"]) / name).exists() for name in ("melody.json", "voz.m4a"))
             if meta["state"] not in DONE or old:
                 self.add(meta["id"])
         threading.Thread(target=self._loop, daemon=True).start()
@@ -55,13 +56,17 @@ class Jobs:
             id = self._queue.get()
             try:
                 self.process(id)
+                self.library.recover(id)
             finally:
                 with self._lock:
                     self._pending.discard(id)
 
     def _gpu(self, step: str, *args):
-        self.run([sys.executable, "-m", f"karaoke.gpu.{step}", *map(str, args)],
-                 check=True, capture_output=True, text=True)
+        try:
+            self.run([sys.executable, "-m", f"karaoke.gpu.{step}", *map(str, args)],
+                     check=True, capture_output=True, text=True, timeout=LIMIT)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"demorou mais de {LIMIT // 60} minutos; tente de novo com o computador na tomada e mais frio") from None
 
     def process(self, id: str):
         lib = self.library
@@ -110,16 +115,16 @@ class Jobs:
                     except Exception:
                         pass  # site fora do ar: o usuário escolhe depois
                     options = options or lyrics.close_matches(found, meta["duration"])
-                ready = None
+                romaji_lines = None  # "ready" é da função step
                 if japanese:
-                    options, ready = self._japanese(options, found, meta["duration"])
+                    options, romaji_lines = self._japanese(options, found, meta["duration"])
                 step("alinhando")
                 if not options:  # nenhum banco tem: escreve o que ouvir
                     if not self._listen(id, meta["language"]):
                         lib.update(id, state="sem_letra")
                         return
                 else:
-                    found = self._align(id, options, meta["language"], ready)
+                    found = self._align(id, options, meta["language"], romaji_lines)
                     lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
             lib.update(id, state="pronta", error=None)
         except Exception as e:

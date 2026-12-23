@@ -1,4 +1,4 @@
-"""Áudios leves para a TV: um só arquivo, sem separar faixas no Fire Stick."""
+"""Áudios leves: um arquivo por modo da TV e uma faixa por voz para o computador."""
 import os
 import subprocess
 from pathlib import Path
@@ -8,7 +8,8 @@ STEMS = ("instrumental", "backing", "lead")
 
 def make(song: Path):
     # os três modos da TV: "tv" é só a base, "apoio" soma os vocais de apoio e "guia" também a voz principal
-    for name, tracks in (("tv", STEMS[:1]), ("apoio", STEMS[:2]), ("guia", STEMS)):
+    for name, tracks in (("tv", STEMS[:1]), ("apoio", STEMS[:2]), ("guia", STEMS),
+                         ("coro", STEMS[1:2]), ("voz", STEMS[2:])):  # com "tv", as três faixas do computador
         out, part = song / f"{name}.m4a", song / f"{name}.parte"
         if out.exists():
             continue

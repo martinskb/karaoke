@@ -1,16 +1,19 @@
+import logging
 import time
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from karaoke import bridge, guest, lyrics, youtube
+from karaoke import bridge, guest, lyrics, palco, tom, youtube
+from karaoke.queue import Queue
 
+log = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parents[1] / "web"
 Language = Literal["pt", "en", "ja"]
 MAX_ART = 3_000_000  # a tela já manda a imagem reduzida
@@ -34,6 +37,15 @@ class NewLyrics(BaseModel):
 
 class NewTitle(BaseModel):
     title: str = Field(max_length=300, pattern=r"\S")
+
+
+class Favorite(BaseModel):
+    favorita: bool
+
+
+class Score(BaseModel):
+    nome: str = Field(max_length=30, pattern=r"\S")
+    nota: int = Field(ge=0, le=100)
 
 
 class Word(BaseModel):
@@ -90,7 +102,8 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
 
     @app.get("/api/songs")
     def songs():
-        return library.list()
+        # a letra crua do banco é o grosso da ficha e nenhuma tela usa
+        return [{k: v for k, v in s.items() if k != "lyrics"} | library.usage(s["id"]) for s in library.list()]
 
     @app.post("/api/songs")
     def add(new: NewSong):
@@ -107,6 +120,7 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
             raise HTTPException(409, "ainda processando")
         library.delete(id)
         queue.drop_song(id)
+        turns.drop_song(id)
 
     @app.post("/api/songs/{id}/retry")
     def retry(id: str):
@@ -154,7 +168,7 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
         if jobs.busy(id):
             raise HTTPException(409, "ainda processando")
         library.update(id, lyrics=new.model_dump(exclude={"language"}), language=new.language)
-        (library.dir(id) / "timing.json").unlink(missing_ok=True)
+        library.drop_timing(id)
         jobs.add(id)
 
     @app.get("/api/songs/{id}/timing")
@@ -169,6 +183,27 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
         song(id)
         library.write_timing(id, timing.model_dump())
 
+    @app.post("/api/songs/{id}/timing/voltar")
+    def previous(id: str):
+        song(id)
+        if jobs.busy(id) or not library.previous_timing(id):
+            raise HTTPException(409, "não há versão anterior desta letra")
+
+    @app.put("/api/songs/{id}/favorita")
+    def favorite(id: str, new: Favorite):
+        song(id)
+        return library.set_usage(id, favorita=new.favorita)
+
+    @app.get("/api/songs/{id}/notas")
+    def scores(id: str):
+        song(id)
+        return library.scores(id)
+
+    @app.post("/api/songs/{id}/notas")
+    def add_score(id: str, new: Score):
+        song(id)
+        return library.add_score(id, new.nome.strip(), new.nota)
+
     @app.get("/api/songs/{id}/melody")
     def melody(id: str):
         song(id)
@@ -178,16 +213,25 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
         return FileResponse(path, media_type="application/json")
 
     @app.get("/api/songs/{id}/audio/{track}")
-    def audio(id: str, track: Literal["instrumental", "lead", "backing", "tv", "apoio", "guia"]):
+    def audio(request: Request, id: str, track: Literal["instrumental", "lead", "backing", "tv", "apoio", "guia", "coro", "voz"],
+              tom_: Annotated[int, Query(alias="tom", ge=-6, le=6)] = 0, vel: Annotated[int, Query(ge=70, le=120)] = 100):
         song(id)
-        suffix, kind = ("m4a", "audio/mp4") if track in ("tv", "apoio", "guia") else ("flac", "audio/flac")
+        suffix, kind = ("flac", "audio/flac") if track in ("instrumental", "lead", "backing") else ("m4a", "audio/mp4")
         path = library.dir(id) / f"{track}.{suffix}"
         if not path.exists():
             raise HTTPException(404, "áudio ainda não existe")
+        if (tom_ or vel != 100) and not request.state.owner:  # converter pesa: só a TV e o computador
+            try:
+                path, kind = tom.render(path, library.root.parent / "tons", tom_, vel), "audio/flac"
+            except Exception as error:
+                log.warning("tom de %s falhou: %s", id, getattr(error, "stderr", None) or error)
+                raise HTTPException(503, "não consegui mudar o tom agora")
         # guarda por pouco tempo: a faixa só muda quando a música é refeita
         return FileResponse(path, media_type=kind, headers={"Cache-Control": "private, max-age=600"})
 
     guest.add_routes(app, library, jobs, queue, lan, invite, tv_secret)
+    turns = Queue(library.root.parent / "vez.json", "esperando a vez", hours=12)
+    palco.add_routes(app, library, turns)
     if isinstance(jobs, bridge.Dispatch):
         bridge.add_worker_routes(app, library, jobs)
 

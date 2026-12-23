@@ -1,6 +1,8 @@
 // Auxílios que cada um liga ou desliga.
 export const KEYS = ["guia", "ponteiro", "nota", "contagem", "proxima", "capa", "volumes", "sincronia", "trecho"];
 
+const EXTRAS = ["sincronia", "trecho"]; // ferramentas de treino: só para quem liga em Ajustes
+
 const preset = (on) => Object.fromEntries(KEYS.map((k) => [k, on(k)]));
 export const PRESETS = {
   cantar: preset((k) => ["contagem", "proxima", "capa"].includes(k)),
@@ -14,7 +16,7 @@ export function load(storage) {
   } catch {
     // salvo estragado: fica o padrão
   }
-  return Object.fromEntries(KEYS.map((k) => [k, typeof saved?.[k] === "boolean" ? saved[k] : true]));
+  return Object.fromEntries(KEYS.map((k) => [k, typeof saved?.[k] === "boolean" ? saved[k] : !EXTRAS.includes(k)]));
 }
 
 export const save = (storage, settings) => storage.setItem("aids", JSON.stringify(settings));

@@ -18,3 +18,9 @@ test("não repete o artista que já aparece ao lado", () => {
   assert.equal(shortTitle("Charlie Brown Jr. – Lugar Ao Sol", "Charlie Brown Jr."), "Lugar Ao Sol");
   assert.equal(shortTitle("Oasis - Wonderwall", "Outro Canal"), "Oasis - Wonderwall");
 });
+
+test("tira o jargão de abertura dublada", () => {
+  assert.equal(shortTitle("POKÉMON JOHTO Abertura Completa em Português"), "POKÉMON JOHTO Abertura");
+  assert.equal(shortTitle("Pokémon XY&Z - Abertura em Português BR"), "Pokémon XY&Z - Abertura");
+  assert.equal(shortTitle("Completamente Apaixonado"), "Completamente Apaixonado");
+});

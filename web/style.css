@@ -33,6 +33,18 @@ textarea { width: 100%; }
 #aids > label { display: flex; gap: .75rem; align-items: center; margin: 0; padding: .45rem 0; border-bottom: 1px solid var(--line); }
 #aids input { width: 1.15rem; height: 1.15rem; }
 #aids .row { justify-content: flex-start; margin: 1rem 0 .5rem; }
+.step { display: grid; grid-template-columns: 1fr 2.5rem 5rem 2.5rem; align-items: center; gap: .4rem; padding: .35rem 0; }
+.step button { padding: 0; min-height: 2.5rem; }
+.step output { text-align: center; font-variant-numeric: tabular-nums; }
+#result { width: min(28rem, 92vw); text-align: center; }
+#result[open] { display: grid; gap: .75rem; }
+#resultNote { display: block; font-size: 7rem; line-height: 1; font-weight: 800; letter-spacing: -.04em; color: var(--accent); }
+#result p { margin: 0; }
+#resultNext { font-size: 1.15rem; font-weight: 700; }
+#saveScore { display: flex; gap: .75rem; }
+#saveScore input { flex: 1; min-width: 0; }
+#ranking li { justify-content: space-between; text-align: left; }
+#ranking li > span { flex: 1; }
 [data-preset][aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #0b0d12; font-weight: 700; }
 
 #stage { position: relative; isolation: isolate; display: flex; flex-direction: column; height: 100vh; overflow: hidden;
@@ -116,6 +128,3 @@ header button { white-space: nowrap; }
 }
 
 .timed { color: var(--accent); font-style: normal; font-weight: 600; }
-
-/* cores dos cantores: matizes da capa (app.js), claras para ler sobre o fundo escuro */
-:root { --singer-0: hsl(var(--sh0, 210) 90% 66%); --singer-1: hsl(var(--sh1, 350) 90% 66%); --singer-2: hsl(var(--sh2, 140) 90% 66%); }
