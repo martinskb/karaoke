@@ -2,8 +2,8 @@
 import { paletteFrom } from "./palette.js";
 import { createLane } from "./lane.js";
 import { street } from "./rua.js";
-import { cue, leadIn, approach, chorus, entered, rollLines, sweep } from "./sync.js";
-import { beat, burst, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
+import { cue, leadIn, approach, rollLines, sweep } from "./sync.js";
+import { beat, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
 import { artistName, shortTitle } from "./title.js";
 import { toast } from "./toast.js";
 import * as nativo from "./nativo.js";
@@ -256,7 +256,7 @@ function openNative(turn) {
   document.body.classList.add("nativo"); // a página fica montada, mas não se pinta
   const { song, name, timing } = turn;
   rollLines($("#roll"), timing.lines, -1, 0);
-  nativo.open({ box: $("#roll"), timing, bursts: [...turn.chorus.starts], title: $("#songTitle").textContent, singer: $("#singer").textContent,
+  nativo.open({ box: $("#roll"), timing, title: $("#songTitle").textContent, singer: $("#singer").textContent,
     cover: name && personColor(name), call: name });
   drawing = true;
   turn.poster.then(() => now === turn && nativo.pictures({ poster: $("#poster"), art: song.art, road: $("#road") })).catch(() => {}); // sem figuras, fica a letra
@@ -432,7 +432,6 @@ async function play(song, name = "") {
   turn.melody.then((melody) => {
     if (melody) turn.lane = createLane($("#lane"), melody, 1); // 1: o stick não aguenta desenhar em dobro
   });
-  turn.chorus = chorus(turn.timing.lines);
   const painted = paint(song);
   turn.poster = painted.then(() => now === turn && poster($("#poster"), song.art)); // o cartaz usa a cor já trocada
   load();
@@ -521,8 +520,6 @@ function tick(stamp) {
   if (key !== now.drawn) {
     now.drawn = key;
     draw(line, next);
-    if (entered(now.chorus, now.last ?? -1, line)) burst($("#burst"));
-    if (line >= 0) now.last = line;
   }
   const shownCount = String(count ?? "");
   if (!waiting) beat($("#count"), shownCount);

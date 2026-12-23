@@ -7,7 +7,8 @@ export function rebuild(rows) {
   return rows
     .filter((row) => row.text.trim())
     .map(({ start, end, text, old, singers }) => {
-      const who = singers?.length ? { singers: [...singers] } : {};
+      // "ouvida" diz com que texto e tempo a voz já foi ouvida; se mudaram, o servidor percebe e ouve de novo
+      const who = { ...(singers?.length && { singers: [...singers] }), ...(old?.ouvida && { ouvida: old.ouvida }) };
       const clean = text.trim();
       const from = Math.max(0, start);
       const parts = clean.split(/\s+/);
@@ -190,12 +191,22 @@ export async function editLyrics({ id, title, api }) {
       status.textContent = error.message;
     }
   };
-  const save = async () => {
+  const save = async ({ target }) => {
+    target.disabled = true; // clique duplo
     try {
-      await api(`songs/${id}/timing`, "PUT", { source: timing.source, offset: timing.offset, lines: rebuild(rows) });
+      status.textContent = "Salvando…";
+      const sent = await api(`songs/${id}/timing`, "PUT", { source: timing.source, offset: timing.offset, lines: rebuild(rows) });
       changed = false;
-      close();
+      target.disabled = false;
+      if (sent?.ouvindo) status.textContent = "Salvo. Acertando o tempo das palavras pela voz… pode fechar, isso continua sozinho.";
+      // no máximo 3 minutos: o computador pode estar ocupado com outra música
+      for (let i = 0; i < 60 && sent?.ouvindo && dialog.isConnected; i++) {
+        await new Promise((next) => setTimeout(next, 3000));
+        if (!(await api(`songs/${id}/timing/ouvindo`).catch(() => ({}))).ouvindo) break;
+      }
+      if (dialog.isConnected && !changed) close();
     } catch (error) {
+      target.disabled = false;
       status.textContent = error.message;
     }
   };

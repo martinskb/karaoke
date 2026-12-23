@@ -5,7 +5,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from karaoke.timing import tidy, voiced_from_melody
+from karaoke.timing import apply_heard, heard_key, stamp, tidy, voiced_from_melody
 
 ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
 VERSIONS = 10  # sincronias antigas guardadas por música
@@ -68,12 +68,20 @@ class Library:
         except (ValueError, KeyError, TypeError):  # melodia ilegível não impede de salvar a sincronia
             voiced = None
         if voiced is not None:
-            timing = timing | {"lines": tidy(timing["lines"], voiced, strict=False, least=0.5)}
+            tidied = tidy(timing["lines"], voiced, strict=False, least=0.5)
+            # o que já foi ouvido na voz vale mais que a conta feita aqui
+            timing = timing | {"lines": [a if a.get("ouvida") == heard_key(a) else b for a, b in zip(timing["lines"], tidied)]}
         with self._lock:
             old = self.read_timing(id)
             if old and old != timing:
                 self._keep(id, old)
             self._write(self.dir(id) / "timing.json", timing)
+
+    def hear(self, id: str, found: dict):
+        """Aplica os tempos ouvidos na voz à letra de agora; frase editada enquanto isso fica como a pessoa deixou."""
+        with self._lock:
+            if timing := self.read_timing(id):
+                self.write_timing(id, timing | {"lines": apply_heard(timing["lines"], found)})
 
     def _keep(self, id: str, timing: dict, always: bool = False):
         path = self.dir(id) / "versoes.json"
@@ -99,6 +107,7 @@ class Library:
             if not (kept := self._read(path)):
                 return None
             timing = kept.pop()["timing"]
+            timing["lines"] = [stamp(line) for line in timing["lines"]]  # quem desfaz quer estes tempos, não ouvir de novo
             self._write(path, kept)
             self._write(self.dir(id) / "timing.json", timing)
             return timing

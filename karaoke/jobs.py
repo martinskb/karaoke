@@ -7,7 +7,7 @@ import sys
 import threading
 
 from karaoke import compact, lyrics, romaji, youtube
-from karaoke.timing import choose, shifted, spread, sung, tidy, with_speech
+from karaoke.timing import choose, shifted, spread, sung, tidy, unheard, with_speech
 
 DONE = ("pronta", "sem_letra", "erro")
 LIMIT = 900  # s por etapa: uma música travada não segura as outras
@@ -42,6 +42,13 @@ class Jobs:
     def busy(self, id: str) -> bool:
         return id in self._pending
 
+    def listen(self, id: str, wait: float = 0):
+        if self._ready(id) and unheard(self.library.read_timing(id)):
+            self.add(id)
+
+    def listening(self, id: str) -> bool:
+        return self.busy(id) and self._ready(id)
+
     def start(self):
         for meta in self.library.list():
             # música pronta de antes: refaz só o que falta (melodia da pontuação, áudio da TV)
@@ -57,6 +64,8 @@ class Jobs:
             try:
                 self.process(id)
                 self.library.recover(id)
+                if self._ready(id):  # a música nova já toca enquanto as palavras são afinadas
+                    self.refine(id)
             finally:
                 with self._lock:
                     self._pending.discard(id)
@@ -73,6 +82,7 @@ class Jobs:
         try:
             meta, song = lib.get(id), lib.dir(id)
             ready = self._ready(id)
+            (song / "ouvido.json").unlink(missing_ok=True)
 
             def step(state):
                 if not ready:
@@ -127,9 +137,24 @@ class Jobs:
                     found = self._align(id, options, meta["language"], romaji_lines)
                     lib.update(id, lyrics={k: found[k] for k in ("synced", "plain", "name")})
             lib.update(id, state="pronta", error=None)
+            if ready:
+                self.refine(id)
         except Exception as e:
             detail = (getattr(e, "stderr", None) or str(e)).strip().splitlines()
             lib.update(id, state="erro", error=(detail[-1] if detail else type(e).__name__)[:300])
+
+    def refine(self, id: str):
+        """Ouve a voz e acerta o tempo de cada palavra das frases novas ou editadas."""
+        song = self.library.dir(id)
+        for _ in range(3):  # de novo só se alguém editou enquanto ouvia
+            if not (song / "lead.flac").exists() or not unheard(self.library.read_timing(id)):
+                return
+            try:
+                self._gpu("listen", song, self.library.get(id)["language"])
+                self.library.hear(id, json.loads((song / "ouvido.json").read_text()))
+            except Exception as e:  # a letra continua com os tempos que tinha
+                log.warning("ouvir %s falhou: %s", id, getattr(e, "stderr", None) or e)
+                return
 
     def _download(self, id: str, song):
         partial = song / "download"  # só sai daqui quando está inteiro

@@ -12,9 +12,12 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
 from karaoke.lyrics import parse_lrc
-from karaoke.timing import holes, squashed, tidy, voiced_from_melody
+from karaoke.timing import heard_key, holes, squashed, stamp, tidy, voiced_from_melody
 
-GUIDE = """Corrige as letras do karaokê da casa. Cada música tem uma letra em linhas numeradas:
+GUIDE = """Corrige as letras do karaokê da casa: uso doméstico, em família, sem venda nem publicação.
+As letras já estão guardadas aqui, transcritas de ouvido por um programa que erra palavras. O trabalho é consertar esses erros pontuais.
+
+Cada música tem uma letra em linhas numeradas:
 
   12 | 34.36-36.30 | 1 | I just wanna be there where you are
 
@@ -24,9 +27,15 @@ Quem canta: 1, 2 ou 3 (a cor 1, 2 ou 3 da música); 1+2 = juntos; - = sem divis�
 Como corrigir:
 1. listar_musicas para achar o id.
 2. ler_musica: a letra, a versão e os avisos do que parece errado.
-3. ler_apoio: a letra de referência com tempos e onde a voz canta de verdade. Você não ouve o áudio: use isto, não chute.
-4. Conserte só o que está errado, em trechos pequenos. Toda ferramenta que grava pede a versão da última leitura e devolve a nova.
+3. ler_apoio: a letra de referência, numerada, com tempos e onde a voz canta de verdade. Você não ouve o áudio: use isto, não chute.
+4. Conserte só o que está errado, com a menor ferramenta que resolve:
+   - palavra errada: trocar_palavras, só com a palavra errada e a certa;
+   - linha inteira errada e a referência tem a certa: usar_referencia copia pelo número, sem você escrever a letra;
+   - juntar, dividir, apagar ou mudar o tempo de linhas: corrigir_linhas.
+   Toda ferramenta que grava pede a versão da última leitura e devolve a nova.
 5. Leia de novo e veja se os avisos sumiram. Se piorou, use desfazer.
+6. O tempo de cada palavra é com o computador: cerca de um minuto depois da última mudança ele ouve a voz e acerta sozinho
+   as linhas mudadas. Isso troca a versão; se for continuar depois, leia de novo.
 
 Regras:
 - Letra toda adiantada ou atrasada por igual: mover_tempos, não reescreva linha por linha.
@@ -89,8 +98,27 @@ def parse(text: str, voiced: list, old: dict | None, limit: float) -> dict:
         edges = [round(min(max(start + (w["start"] - old["start"]) * scale, start), end), 3) for w in old["words"]] + [end]
     else:
         return fit(line, voiced)
-    return line | {"words": [{"text": (" " if i else "") + t, "start": edges[i], "end": edges[i + 1], "probability": 1}
-                             for i, t in enumerate(texts)]}
+    line |= {"words": [{"text": (" " if i else "") + t, "start": edges[i], "end": edges[i + 1], "probability": 1}
+                       for i, t in enumerate(texts)]}
+    return stamp(line) if marks else line  # tempo dito palavra por palavra não é refeito
+
+
+def reworded(line: dict, text: str, voiced: list) -> dict:
+    """A mesma linha com outro texto: com a mesma quantidade de palavras, o tempo de cada uma fica."""
+    texts = text.split()
+    if not texts or len(text) > 300 or len(texts) > 100:
+        raise ToolError("a linha ficaria vazia ou comprida demais; para apagar, use corrigir_linhas")
+    line = line | {"text": " ".join(texts)}
+    if len(line["words"]) != len(texts):
+        return fit(line, voiced)
+    return line | {"words": [w | {"text": (" " if i else "") + t} for i, (w, t) in enumerate(zip(line["words"], texts))]}
+
+
+def reference(meta: dict) -> list:
+    """A letra de referência guardada com a música: [(início ou None, texto)]."""
+    lyrics = meta.get("lyrics") or {}
+    timed = [(line["start"], line["text"]) for line in parse_lrc(lyrics.get("synced") or "") if line["text"].strip()]
+    return timed or [(None, t.strip()) for t in (lyrics.get("plain") or "").splitlines() if t.strip()]
 
 
 def warnings(lines: list, voiced: list) -> list:
@@ -139,14 +167,15 @@ def build(library, jobs) -> MCPServer:
             raise ToolError("essa música ainda não tem letra sincronizada")
         # os tempos saem já no relógio do áudio; o ajuste geral some ao gravar
         shift = timing["offset"]
-        return meta, timing | {"offset": 0.0, "lines": [moved(line, shift) for line in timing["lines"]] if shift else timing["lines"]}
+
+        def at(line):  # é a mesma linha em outro relógio: o que já foi ouvido continua ouvido
+            return stamp(moved(line, shift)) if line.get("ouvida") == heard_key(line) else moved(line, shift)
+        return meta, timing | {"offset": 0.0, "lines": [at(line) for line in timing["lines"]] if shift else timing["lines"]}
 
     def change(id: str, versao: str, edit):
         """edit(linhas, meta) -> linhas novas. Confere a versão e grava, com tudo travado."""
         with library._lock:
             meta, timing = load(id)
-            if jobs.busy(id):
-                raise ToolError("essa música está sendo preparada agora; tente depois")
             if version(timing) != versao:
                 raise ToolError("a letra mudou desde a sua leitura; use ler_musica de novo")
             lines = edit(timing["lines"], meta)
@@ -156,6 +185,7 @@ def build(library, jobs) -> MCPServer:
                 if a["start"] > b["start"]:
                     raise ToolError(f"fora de ordem: a linha {i + 2} ({b['start']:.2f}) começa antes da {i + 1} ({a['start']:.2f})")
             library.write_timing(id, timing | {"lines": lines})
+            jobs.listen(id, wait=45)  # espera a leva de correções acabar
             return show(id)
 
     def show(id: str, words: bool = False) -> str:
@@ -192,16 +222,49 @@ def build(library, jobs) -> MCPServer:
     def ler_apoio(id: str) -> str:
         """O que ajuda a corrigir sem ouvir: a letra de referência (com tempos, se houver) e os trechos em que a voz canta.
         A referência pode ser de outra gravação: se todos os tempos diferem por igual, vale a voz."""
-        lyrics = song(id).get("lyrics") or {}
-        timed = [f"{line['start']:.2f} | {line['text']}" for line in parse_lrc(lyrics.get("synced") or "")]
+        known = [f"{n} | " + (f"{start:.2f} | " if start is not None else "") + text for n, (start, text) in enumerate(reference(song(id)), 1)]
         spans = []
         for s, e in melody(id):  # respiros curtos não interessam aqui
             if spans and s - spans[-1][1] < 0.6:
                 spans[-1][1] = e
             else:
                 spans.append([s, e])
-        return "\n".join(["Letra de referência:", *(timed or [lyrics.get("plain") or "não há; a letra foi ouvida pelo computador"]),
+        return "\n".join(["Letra de referência:", *(known or ["não há; a letra foi ouvida pelo computador"]),
                           "", "Voz cantando (segundos):", ", ".join(f"{s:.1f}-{e:.1f}" for s, e in spans if e - s >= 0.2) or "não medida"])
+
+    @mcp.tool()
+    def trocar_palavras(id: str, versao: str, errado: str, certo: str, linha: int | None = None) -> str:
+        """Troca só as palavras erradas pelas certas, sem reescrever a linha: errado='meu pião', certo='meu peão'.
+        Vale na linha dada ou, sem linha, em todas onde aparece (refrão repetido). Palavras inteiras, com a pontuação de cada lado intacta."""
+        if not errado.strip():
+            raise ToolError("diga a palavra errada")
+        pattern = re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, errado.split())) + r"(?!\w)", re.IGNORECASE)
+
+        def edit(lines, meta):
+            if linha is not None:
+                span(lines, linha, linha)
+            voiced, found = melody(id), False
+            result = []
+            for n, line in enumerate(lines, 1):
+                text = pattern.sub(lambda _: certo.strip(), line["text"]) if linha in (None, n) else line["text"]
+                found = found or text != line["text"]
+                result.append(line if text == line["text"] else reworded(line, text, voiced))
+            if not found:
+                raise ToolError(f"não achei {errado!r} " + (f"na linha {linha}" if linha else "na letra"))
+            return result
+        return change(id, versao, edit)
+
+    @mcp.tool()
+    def usar_referencia(id: str, versao: str, de: int, ate: int, ref_de: int) -> str:
+        """Troca o texto das linhas de..ate pelo da letra de referência, a partir da linha ref_de dela (números de ler_apoio), uma para uma.
+        Tempo e cantores ficam. Se as linhas não batem uma a uma, junte ou divida antes com corrigir_linhas."""
+        def edit(lines, meta):
+            span(lines, de, ate)
+            known, voiced = reference(meta), melody(id)
+            if not 1 <= ref_de <= len(known) - (ate - de):
+                raise ToolError(f"a referência tem {len(known)} linhas; não dá para copiar {ate - de + 1} a partir da {ref_de}")
+            return [reworded(line, known[ref_de - 1 + n - de][1], voiced) if de <= n <= ate else line for n, line in enumerate(lines, 1)]
+        return change(id, versao, edit)
 
     @mcp.tool()
     def corrigir_linhas(id: str, versao: str, de: int, ate: int, linhas: list[str]) -> str:
@@ -256,7 +319,7 @@ def build(library, jobs) -> MCPServer:
     def desfazer(id: str) -> str:
         """Volta a letra à versão guardada antes da última leva de mudanças (as feitas em 2 minutos contam juntas). Não mexe nas cores."""
         song(id)
-        if jobs.busy(id) or not library.previous_timing(id):
+        if (jobs.busy(id) and not library.read_timing(id)) or not library.previous_timing(id):
             raise ToolError("não há versão anterior desta letra")
         return show(id)
 

@@ -10,6 +10,7 @@ from karaoke.bridge import Dispatch
 from karaoke.jobs import Jobs
 from karaoke.library import Library
 from karaoke.queue import Queue
+from karaoke.timing import heard_key
 
 ID = "abcdefghijk"
 LYRICS = {"synced": "[00:01.00]um", "plain": "um", "name": "x", "duration": 100}
@@ -49,7 +50,42 @@ def test_computer_prepares_and_sends_everything(env):
     assert (meta["state"], meta["art"], meta["lyrics"]["name"]) == ("pronta", "art-url", "x")
     assert sorted(p.name for p in remote.dir(ID).iterdir()) == [
         "backing.flac", "instrumental.flac", "lead.flac", "melody.json", "meta.json", "timing.json"]
+    # a música já toca; a volta seguinte é só para ouvir a voz (o "run" de mentira não ouve nada) e não se repete
+    assert worker.work_once(client, local, jobs) is True
     assert worker.work_once(client, local, jobs) is False
+
+
+def test_edit_is_heard_without_losing_what_changed_meanwhile(env):
+    client, remote, local, dispatch, jobs, _ = env
+    def line(text, start):
+        return {"text": text, "start": start, "end": start + 2, "singers": [1],
+                "words": [{"text": text, "start": start, "end": start + 2, "probability": 1}]}
+    url = f"/api/songs/{ID}/timing"
+    worker.work_once(client, local, jobs)
+    worker.work_once(client, local, jobs)
+    body = {"source": "palavra", "offset": 0, "lines": [line("sol", 1), line("mar", 5)]}
+    assert client.put(url, json=body).json() == {"ouvindo": True}
+    rounds = []
+
+    def run(cmd, **kwargs):
+        lines = json.loads((local.dir(ID) / "timing.json").read_text())["lines"]
+        new = [x for x in lines if x.get("ouvida") != heard_key(x)]
+        rounds.append([x["text"] for x in new])
+        (local.dir(ID) / "ouvido.json").write_text(json.dumps({
+            heard_key(x): [{"start": x["start"] + 0.2, "end": x["end"], "probability": 0.8, "fill": [0.7, 0.9]}] for x in new}))
+        if len(rounds) == 1:  # alguém corrige a segunda frase enquanto a voz é ouvida
+            client.put(url, json=body | {"lines": [line("sol", 1), line("lua", 5)]}, headers={"X-Reserva": ""})
+
+    jobs.run = run
+    assert worker.work_once(client, local, jobs) is True
+    first, second = remote.read_timing(ID)["lines"]
+    assert first["words"][0] == {"text": "sol", "start": 1.2, "end": 3, "probability": 0.8, "fill": [0.7, 0.9]} and first["singers"] == [1]
+    assert second["text"] == "lua" and "ouvida" not in second
+    assert worker.work_once(client, local, jobs) is True
+    assert rounds == [["sol", "mar"], ["lua"]] and remote.read_timing(ID)["lines"][1]["words"][0]["start"] == 5.2
+    assert worker.work_once(client, local, jobs) is False and client.get(url + "/ouvindo").json() == {"ouvindo": False}
+    # salvar sem mudar nada não chama o computador; desfazer não ouve de novo
+    assert client.put(url, json=remote.read_timing(ID)).json() == {"ouvindo": False}
 
 
 def test_interrupted_upload_resumes_without_resending(env):

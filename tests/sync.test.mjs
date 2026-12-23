@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge, hop, chorus, entered, breaks } from "../web/sync.js";
+import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge, ride, breaks } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -85,35 +85,28 @@ test("frase sem palavras marcadas divide o tempo pelo tamanho", () => {
   assert.equal(spread({ text: "夜の歌", start: 0, end: 3 }).length, 3);
 });
 
-test("o refrão são as frases seguidas que voltam, sem ligar para a voz de fundo", () => {
-  const lines = ["Verso um", "Vem dançar", "a noite é nossa", "Verso dois", "Vem dançar (vem)", "A noite é nossa!", "ê", "ê", "ê"].map((text) => ({ text }));
-  const { inside, starts } = chorus(lines);
-  assert.deepEqual([...inside].sort(), [1, 2, 4, 5]);
-  assert.deepEqual([...starts], [1, 4]);
-  assert.equal(chorus([]).inside.size, 0);
+test("nota segurada: a cor segue o que foi ouvido dentro da palavra", () => {
+  const keys = rowKeys([{ start: 0, end: 4, left: 0, right: 100, fill: [0.7, 0.8, 0.9] }], 800);
+  assert.deepEqual([0, 0.5, 1, 2, 3, 4].map((t) => Math.round(edge(keys, t))), [0, 35, 70, 80, 90, 100]);
 });
 
-test("o refrão entra uma vez por volta, mesmo pulando a primeira frase", () => {
-  const refrain = { inside: new Set([3, 4, 5]), starts: new Set([3]) };
-  assert.deepEqual([entered(refrain, 2, 3), entered(refrain, 2, 4), entered(refrain, 3, 4), entered(refrain, 5, 6), entered(refrain, 2, -1)], [true, true, false, false, false]);
+test("a casinha cai na entrada, desliza na ponta da cor e espera na pausa", () => {
+  const parts = [{ start: 1, end: 1.5, left: 0, right: 100 }, { start: 3, end: 4, left: 110, right: 290 }];
+  const at = (t) => ride(parts, rowKeys(parts, 800), t);
+  assert.equal(at(0), null); // longe ainda
+  assert.ok(at(0.8).y > 0 && at(0.8).x === 0); // caindo
+  assert.deepEqual(at(1), { x: 0, y: 0 });
+  assert.deepEqual(at(1.25), { x: 50, y: 0 });
+  assert.deepEqual(at(2.25), { x: 105, y: 0 }); // pausa: quase parada entre as duas
+  assert.deepEqual(at(3.5), { x: 200, y: 0 });
+  assert.deepEqual(at(4.2), { x: 290, y: 0 }); // não corre com a cor até a borda da tela
+  assert.equal(at(5), null);
 });
 
-test("a casinha cai em cada palavra na hora em que ela começa", () => {
-  const parts = [{ start: 1, end: 1.4, left: 0, right: 100 }, { start: 3, end: 4, left: 100, right: 300 }];
-  assert.equal(hop(parts, 0), null); // longe ainda
-  assert.ok(hop(parts, 0.8).y > 0); // caindo
-  assert.deepEqual(hop(parts, 1), { x: 50, y: 0 });
-  assert.deepEqual(hop(parts, 2), { x: 50, y: 0 }); // pausa longa: espera na palavra
-  const middle = hop(parts, 2.84);
-  assert.ok(middle.y > 0.9 && middle.x > 50 && middle.x < 200);
-  assert.deepEqual(hop(parts, 3), { x: 200, y: 0 });
-  assert.equal(hop(parts, 5), null);
-});
-
-test("palavras com tempos iguais ou trocados não quebram o pulo", () => {
+test("palavras com tempos iguais ou trocados não quebram a casinha", () => {
   const parts = [{ start: 2, end: 3, left: 0, right: 90 }, { start: 2, end: 2, left: 95, right: 200 }, { start: 1.9, end: 3, left: 200, right: 220 }];
   for (let t = 1; t < 4; t += 0.03) {
-    const at = hop(parts, t);
+    const at = ride(parts, rowKeys(parts, 800), t);
     assert.ok(at === null || (Number.isFinite(at.x) && at.y >= 0));
   }
 });

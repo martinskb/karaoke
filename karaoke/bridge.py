@@ -1,5 +1,7 @@
 """Ponte: não processa nada. Reserva trabalhos para o computador e recebe o resultado."""
 import hashlib
+import json
+import logging
 import os
 import secrets
 import shutil
@@ -11,8 +13,12 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from karaoke.timing import unheard
+
+log = logging.getLogger(__name__)
+
 FILES = ("instrumental.flac", "lead.flac", "backing.flac", "melody.json", "timing.json", "tv.m4a", "apoio.m4a", "guia.m4a",
-         "coro.m4a", "voz.m4a")
+         "coro.m4a", "voz.m4a", "ouvido.json")
 MAX_BYTES = 200 * 1024 * 1024
 DONE = ("pronta", "sem_letra", "erro")
 
@@ -48,6 +54,20 @@ class Dispatch:
             shutil.rmtree(self.staging(id), ignore_errors=True)
             self._jobs[id] = {"until": 0.0, "token": None, "tries": 0}
 
+    def listen(self, id: str, wait: float = 0, order: int = -1):
+        """Pede ao computador que ouça as frases novas e acerte o tempo das palavras. wait: junta edições seguidas."""
+        with self._lock:
+            if not self._playable(id) or not unheard(self.library.read_timing(id)):
+                return
+            if self.busy(id):
+                self._jobs[id]["again"] = True
+                return
+            shutil.rmtree(self.staging(id), ignore_errors=True)
+            self._jobs[id] = {"until": 0.0, "token": None, "tries": 0, "refresh": True, "order": order, "after": self.clock() + wait}
+
+    def listening(self, id: str) -> bool:
+        return id in self._jobs and self._playable(id) and self.online()
+
     def busy(self, id: str) -> bool:
         return id in self._jobs and self._jobs[id]["until"] > self.clock()
 
@@ -61,7 +81,7 @@ class Dispatch:
             if meta["state"] not in DONE or old:
                 self.add(meta["id"])
                 if old:  # só enfeite: não conta no limite nem passa na frente de pedido
-                    self._jobs[meta["id"]]["refresh"] = True
+                    self._jobs[meta["id"]] |= {"refresh": True, "order": 1}
 
     def _playable(self, id: str) -> bool:
         return self.library.get(id)["state"] == "pronta" and bool(self.library.read_timing(id))
@@ -82,11 +102,11 @@ class Dispatch:
     def claim(self) -> tuple[str, str] | None:
         with self._lock:
             self.seen = self.clock()
-            for id, job in sorted(self._jobs.items(), key=lambda pair: pair[1].get("refresh", False)):
+            for id, job in sorted(self._jobs.items(), key=lambda pair: pair[1].get("order", 0)):
                 meta = self.library.get(id)
                 if not meta:
                     del self._jobs[id]
-                elif self.busy(id):
+                elif self.busy(id) or job.get("after", 0) > self.clock():
                     continue
                 elif job["tries"] >= self.TRIES:
                     del self._jobs[id]
@@ -94,7 +114,7 @@ class Dispatch:
                         self.library.update(id, state="erro", error="o computador não conseguiu preparar")
                         self.library.recover(id)
                 else:
-                    job.update(until=self.clock() + self.lease, token=secrets.token_hex(16), tries=job["tries"] + 1)
+                    job.update(until=self.clock() + self.lease, token=secrets.token_hex(16), tries=job["tries"] + 1, heard=self._playable(id))
                     return id, job["token"]
             return None
 
@@ -116,16 +136,25 @@ class Dispatch:
         with self._lock:
             if not self.holds(id, token):
                 return False
-            staging = self.staging(id)
+            staging, had = self.staging(id), self._playable(id)
             for name in FILES:
-                if (staging / name).exists() and (name != "timing.json" or fields["state"] == "pronta"):
+                if name == "ouvido.json" or (name == "timing.json" and (had or fields["state"] != "pronta")):
+                    continue  # a letra daqui pode ter sido editada no meio: só os tempos ouvidos entram, frase a frase
+                if (staging / name).exists():
                     os.replace(staging / name, self.library.dir(id) / name)
             if self._playable(id) and fields["state"] != "pronta":  # refazer falhou: segue tocando
                 fields = {"art": fields["art"] or self.library.get(id).get("art")}
             self.library.update(id, **fields)  # por último: só agora aparece pronta
             self.library.recover(id)
+            if had and (staging / "ouvido.json").exists():
+                try:
+                    self.library.hear(id, json.loads((staging / "ouvido.json").read_text()))
+                except (ValueError, KeyError, TypeError, AttributeError) as error:  # sem isso a letra só fica como estava
+                    log.warning("tempos ouvidos de %s ilegíveis: %s", id, error)
             shutil.rmtree(staging, ignore_errors=True)
-            del self._jobs[id]
+            job = self._jobs.pop(id)
+            if job.get("again") or not job.get("heard"):  # editada no meio, ou acabou de ficar pronta
+                self.listen(id, order=-1 if job.get("again") else 1)
             return True
 
 

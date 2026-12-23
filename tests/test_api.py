@@ -16,6 +16,12 @@ class FakeJobs:
     def add(self, id):
         self.added.append(id)
 
+    def listen(self, id, wait=0):
+        pass
+
+    def listening(self, id):
+        return False
+
     def busy(self, id):
         return id in self.running
 

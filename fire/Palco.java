@@ -44,6 +44,7 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
     private static class Row {
         String text = "";
         float[] left, right, start, end;
+        float[][] points;
     }
 
     private static class Line {
@@ -55,11 +56,11 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
     private static class Song {
         Line[] lines;
         float offset;
-        int[] bursts;
-        int fundo, faixa, baixo, ambar, claro, burst;
+        int fundo, faixa, baixo, ambar, claro;
         String title, singer;
-        // todas as palavras em fila, para a casinha pular de uma à outra
-        float[] wordStart, wordEnd, wordX, wordY;
+        // todas as palavras em fila, para a casinha seguir de uma à outra
+        float[] wordStart, wordEnd, wordLeft, wordRight, wordY;
+        float[][] wordPoints;
         int[] wordLine;
         AtomicReferenceArray<Bitmap> masks;
         // linha vocal
@@ -67,6 +68,11 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
         float[] notes;
         boolean[] sung;
         AtomicReferenceArray<Bitmap[]> tiles;
+
+        float wordX(int w, float now) {
+            float u = (now - wordStart[w]) / Math.max(.01f, wordEnd[w] - wordStart[w]);
+            return mix(wordLeft[w], wordRight[w], filled(u, wordPoints[w]));
+        }
     }
 
     private final Typeface big, bold;
@@ -296,10 +302,7 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
         s.baixo = o.getInt("baixo");
         s.ambar = o.getInt("ambar");
         s.claro = o.getInt("claro");
-        s.burst = o.getInt("burst");
-        JSONArray bursts = o.getJSONArray("bursts"), lines = o.getJSONArray("lines");
-        s.bursts = new int[bursts.length()];
-        for (int i = 0; i < s.bursts.length; i++) s.bursts[i] = bursts.getInt(i);
+        JSONArray lines = o.getJSONArray("lines");
         s.lines = new Line[lines.length()];
         s.masks = new AtomicReferenceArray<>(s.lines.length);
         int words = 0;
@@ -323,6 +326,7 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
                 row.right = new float[n];
                 row.start = new float[n];
                 row.end = new float[n];
+                row.points = new float[n][];
                 for (int k = 0; k < n; k++) {
                     JSONArray part = parts.getJSONArray(k);
                     String word = part.getString(0);
@@ -335,6 +339,9 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
                     row.text += word.substring(word.indexOf(word.trim()) + word.trim().length());
                     row.start[k] = (float) part.getDouble(1);
                     row.end[k] = (float) part.getDouble(2);
+                    JSONArray points = part.optJSONArray(3);
+                    row.points[k] = new float[points == null ? 0 : points.length()];
+                    for (int j = 0; j < row.points[k].length; j++) row.points[k][j] = (float) points.getDouble(j);
                 }
                 line.width = Math.max(line.width, paint.measureText(row.text));
                 words += n;
@@ -343,7 +350,9 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
         }
         s.wordStart = new float[words];
         s.wordEnd = new float[words];
-        s.wordX = new float[words];
+        s.wordLeft = new float[words];
+        s.wordRight = new float[words];
+        s.wordPoints = new float[words][];
         s.wordY = new float[words];
         s.wordLine = new int[words];
         int w = 0;
@@ -355,7 +364,9 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
                     s.wordLine[w] = i;
                     s.wordStart[w] = w > 0 ? Math.max(row.start[k], s.wordStart[w - 1]) : row.start[k];
                     s.wordEnd[w] = Math.max(s.wordStart[w], row.end[k]);
-                    s.wordX[w] = (row.left[k] + row.right[k]) / 2;
+                    s.wordLeft[w] = row.left[k];
+                    s.wordRight[w] = row.right[k];
+                    s.wordPoints[w] = row.points[k];
                     s.wordY[w] = r * line.size * 1.54f;
                 }
             }
@@ -635,7 +646,6 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
         float raw = time(frame) + LEAD, now = raw - s.offset;
         haltShade += ((halted ? 1 : 0) - haltShade) * 0.2f;
         canvas.drawBitmap(back, 0, 0, null);
-        burst(canvas, s, now);
         street(canvas, s, raw);
         if (s.lines.length > 0) {
             scroll(s, now);
@@ -643,7 +653,7 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
             canvas.clipRect(0, high * .21f, wide, high * .8f);
             lyrics(canvas, s, now);
             canvas.restore();
-            hop(canvas, s, now, wide * .05f, shown * mix(1, .45f, haltShade)); // fora do recorte: o pulo passa do alto
+            ride(canvas, s, now, wide * .05f, shown * mix(1, .45f, haltShade)); // fora do recorte: o pulo passa do alto
         }
         counter(canvas, s, frame, now);
         lane(canvas, s, raw);
@@ -762,21 +772,19 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
         for (int k = 0; k < n; k++) {
             float start = Math.max(at, row.start[k]), end = Math.max(start, row.end[k]);
             if (now < start) return mix(x, row.left[k], (now - at) / (start - at));
-            if (now < end) return mix(row.left[k], row.right[k], (now - start) / (end - start));
+            if (now < end) return mix(row.left[k], row.right[k], filled((now - start) / (end - start), row.points[k]));
             x = row.right[k];
             at = end;
         }
         return 1e6f;
     }
 
-    /** Uma casinha só: pousa na palavra e pula para chegar à próxima na hora, também de uma frase à outra. */
-    private void hop(Canvas canvas, Song s, float now, float pad, float bright) {
+    /** Uma casinha só: cai na entrada, desliza na ponta da cor (para na pausa) e pula apenas para trocar de linha. */
+    private void ride(Canvas canvas, Song s, float now, float pad, float bright) {
         int k = -1, n = s.wordStart.length;
         for (int i = 0; i < n && s.wordStart[i] <= now; i++) k = i;
-        float x, y, light = 1, lift = 0, size;
-        int color;
         boolean far = k + 1 < n && (k < 0 || s.wordStart[k + 1] - s.wordEnd[k] > 1.6f);
-        float left = k + 1 < n ? s.wordStart[k + 1] - now : 1e6f;
+        float left = k + 1 < n ? s.wordStart[k + 1] - now : 1e6f, light = 1, lift = 0;
         if (far && left < DROP) {
             k++;
             lift = (left / DROP) * (left / DROP);
@@ -785,18 +793,23 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
         else if (far || k + 1 >= n) light = 1 - clamp((now - s.wordEnd[k] - .3f) / .15f);
         light *= bright;
         if (light <= 0) return;
-        x = wordX(s, k, pad);
-        y = wordY(s, k);
-        size = s.lines[s.wordLine[k]].size * scaleOf(s.wordLine[k]);
-        color = s.lines[s.wordLine[k]].color;
+        int line = s.wordLine[k];
+        float x = pad + s.wordX(k, now) * scaleOf(line), y = wordY(s, k), size = s.lines[line].size * scaleOf(line);
+        int color = s.lines[line].color;
         if (!far && k + 1 < n) {
-            float time = Math.min(JUMP, Math.max(.01f, s.wordStart[k + 1] - s.wordStart[k])), u = 1 - left / time;
-            if (u > 0) {
-                x = mix(x, wordX(s, k + 1, pad), u);
-                y = mix(y, wordY(s, k + 1), u);
-                size = mix(size, s.lines[s.wordLine[k + 1]].size * scaleOf(s.wordLine[k + 1]), u);
-                if (u > .5f) color = s.lines[s.wordLine[k + 1]].color;
-                lift = 4 * u * (1 - u);
+            int next = s.wordLine[k + 1];
+            float begin = s.wordStart[k + 1];
+            if (next == line && s.wordY[k + 1] == s.wordY[k]) {
+                if (now > s.wordEnd[k]) x = mix(x, pad + s.wordLeft[k + 1] * scaleOf(next), (now - s.wordEnd[k]) / Math.max(.01f, begin - s.wordEnd[k]));
+            } else {
+                float u = 1 - left / Math.min(JUMP, Math.max(.01f, begin - s.wordStart[k]));
+                if (u > 0) {
+                    x = mix(x, pad + s.wordLeft[k + 1] * scaleOf(next), u);
+                    y = mix(y, wordY(s, k + 1), u);
+                    size = mix(size, s.lines[next].size * scaleOf(next), u);
+                    if (u > .5f) color = s.lines[next].color;
+                    lift = 4 * u * (1 - u);
+                }
             }
         }
         float side = size * .36f;
@@ -808,22 +821,16 @@ public class Palco extends SurfaceView implements SurfaceHolder.Callback, Choreo
         canvas.restore();
     }
 
-    private float wordX(Song s, int w, float pad) {
-        return pad + s.wordX[w] * scaleOf(s.wordLine[w]);
-    }
-
     private float wordY(Song s, int w) {
         return topOf(s, s.wordLine[w]) + s.wordY[w] * scaleOf(s.wordLine[w]);
     }
 
-    private void burst(Canvas canvas, Song s, float now) {
-        for (int i : s.bursts) {
-            float u = (now - s.lines[i].start) / .9f;
-            if (u < 0 || u >= 1) continue;
-            float grown = out(u / .4f), bottom = high * .83f;
-            fill.setColor(alpha(s.burst, u < .4f ? mix(.95f, .8f, u / .4f) : .8f * (1 - u) / .6f));
-            canvas.drawRect(0, high * .35f * (1 - grown), wide, mix(high * .35f, bottom, grown), fill);
-        }
+    /** Quanto da palavra a cor já encheu (0 a 1). points: as frações ouvidas na voz, em instantes iguais; sem elas, anda por igual. */
+    private static float filled(float u, float[] points) {
+        u = clamp(u);
+        float at = u * (points.length + 1);
+        int i = Math.min((int) at, points.length);
+        return mix(i > 0 ? points[i - 1] : 0, i < points.length ? points[i] : 1, at - i);
     }
 
     private void street(Canvas canvas, Song s, float raw) {

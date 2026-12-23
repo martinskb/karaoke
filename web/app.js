@@ -1,6 +1,6 @@
 import { toast } from "./toast.js";
 import { editLyrics } from "./editor.js";
-import { beat, burst, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
+import { beat, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
 import { createLane } from "./lane.js";
 import { street } from "./rua.js";
 import { calibrate, listMics, openMic } from "./mic.js";
@@ -10,7 +10,7 @@ import { createPlayer } from "./player.js";
 import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
 import { createScore, distance } from "./score.js";
 import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
-import { activeAt, cue, leadIn, approach, chorus, entered, rollLines, shiftFrom, sweep } from "./sync.js";
+import { activeAt, cue, leadIn, approach, rollLines, shiftFrom, sweep } from "./sync.js";
 import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -381,7 +381,7 @@ let rows = []; // as faixas da frase cantada
 let loading = false;
 let finished = false;
 let aids = load(localStorage);
-let melody, score, mic, trail, loop, ended, lane, refrain, last;
+let melody, score, mic, trail, loop, ended, lane;
 const road = street($("#road")); // as janelas acendem conforme a música anda
 
 let playing; // a música no palco
@@ -413,8 +413,6 @@ async function sing(song, entry) {
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
   score = melody && createScore(melody);
   lane = melody && createLane($("#lane"), melody);
-  refrain = chorus(timing.lines);
-  last = -1;
   select(song.id); // a cor da tela passa a ser a desta música
   const art = song.art || ytThumb(song.id);
   paletteFrom(art, song.cores).then(() => songId === song.id && poster($("#poster"), art)); // depois da cor trocada
@@ -496,8 +494,6 @@ function tick() {
     showScore();
     drawn = key;
     draw(line, next);
-    if (entered(refrain, last, line)) burst($("#burst"));
-    if (line >= 0) last = line;
   }
   beat($("#count"), String((player.waiting > 0.05 ? Math.ceil(player.waiting - 0.05) : count) ?? ""));
   road(now / player.duration);

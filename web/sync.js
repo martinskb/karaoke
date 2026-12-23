@@ -43,22 +43,6 @@ export function cue(timing, t) {
 // a próxima frase vai clareando nos 2,5 s antes de entrar, até chegar na força total da que está cantando
 export const nearness = (left) => (left >= 2.5 || left < 0 ? null : 0.5 + 0.5 * (1 - left / 2.5));
 
-// O refrão: duas frases seguidas que voltam iguais mais tarde. Devolve as frases dele e onde cada volta começa.
-export function chorus(lines) {
-  const plain = lines.map(({ text }) => text.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^\p{L}\p{N} ]/gu, "").trim());
-  const pair = (i) => `${plain[i]}|${plain[i + 1]}`;
-  const times = new Map();
-  for (let i = 0; i < lines.length - 1; i++) times.set(pair(i), (times.get(pair(i)) ?? 0) + 1);
-  const inside = new Set();
-  for (let i = 0; i < lines.length - 1; i++) {
-    if (plain[i] !== plain[i + 1] && times.get(pair(i)) > 1) inside.add(i).add(i + 1);
-  }
-  return { inside, starts: new Set([...inside].filter((i) => !inside.has(i - 1))) };
-}
-
-// O refrão acabou de entrar? Frases que começam juntas pulam a primeira: vale qualquer começo entre a última e esta.
-export const entered = ({ inside, starts }, last, line) => inside.has(line) && [...starts].some((i) => i > last && i <= line);
-
 // ---------- a letra em faixas ----------
 
 // frase sem tempo por palavra: reparte o tempo pelo tamanho de cada pedaço
@@ -74,12 +58,14 @@ export function spread({ text, start, end }) {
 }
 
 // Pontos [tempo, x] por onde a borda da cor passa numa linha: chega à palavra quando ela começa,
-// sai quando ela termina e, no fim, enche o resto da tela.
+// sai quando ela termina e, no fim, enche o resto da tela. "fill" (ouvido na voz) diz quanto dela já foi cantado
+// em instantes iguais: numa nota segurada a cor corre até a vogal e quase para.
 export function rowKeys(parts, wide) {
   const keys = [[parts[0].start - 0.18, 0]];
   const add = (t, x) => keys.push([Math.max(t, keys.at(-1)[0]), Math.max(x, keys.at(-1)[1])]);
-  for (const { start, end, left, right } of parts) {
+  for (const { start, end, left, right, fill = [] } of parts) {
     add(start, left);
+    fill.forEach((part, i) => add(start + ((end - start) * (i + 1)) / (fill.length + 1), left + (right - left) * part));
     add(end, right);
   }
   add(parts.at(-1).end + 0.25, wide);
@@ -94,20 +80,13 @@ export function edge(keys, t) {
   return x0 + ((x1 - x0) * (t - t0)) / (t1 - t0);
 }
 
-// Onde a casinha está: cai na primeira palavra, espera nela e pula para chegar à próxima bem na hora.
-// x em pixels, y de 0 (pousada) a 1 (alto do pulo); null quando a linha não é a da vez.
-const JUMP = 0.32;
+// Onde a casinha está: cai na primeira palavra e desliza na ponta da cor (para na pausa, anda devagar na nota segurada).
+// x em pixels, y de 0 (pousada) a 1 (alto da queda); null quando a linha não é a da vez.
 const DROP = 0.6;
-export function hop(parts, t) {
-  const middle = ({ left, right }) => (left + right) / 2;
-  if (t < parts[0].start - DROP || t > parts.at(-1).end + 0.3) return null;
-  const k = parts.findLastIndex((p) => p.start <= t);
-  if (k < 0) return { x: middle(parts[0]), y: Math.min(1, (parts[0].start - t) / DROP) ** 2 };
-  const [here, next] = [parts[k], parts[k + 1]];
-  const time = next && Math.min(JUMP, Math.max(0.01, next.start - here.start));
-  const u = next ? 1 - (next.start - t) / time : 0;
-  if (u <= 0) return { x: middle(here), y: 0 };
-  return { x: middle(here) + (middle(next) - middle(here)) * u, y: 4 * u * (1 - u) };
+export function ride(parts, keys, t) {
+  const [first, last] = [parts[0], parts.at(-1)];
+  if (t < first.start - DROP || t > last.end + 0.3) return null;
+  return { x: Math.min(last.right, Math.max(first.left, edge(keys, t))), y: Math.max(0, (first.start - t) / DROP) ** 2 };
 }
 
 // Onde partir a frase e quanto encolher a letra. Primeiro tenta uma linha só; se encolheria demais,
@@ -196,7 +175,7 @@ function build(box, lines) {
   for (const br of list.querySelectorAll("br")) br.remove();
   list.className = "";
   box.items = items.map(({ li }) => li);
-  box.tops = box.items.map((li) => li.offsetTop - box.items[0].offsetTop); // a folga de cima fica, é onde a casinha pula
+  box.tops = box.items.map((li) => li.offsetTop - box.items[0].offsetTop); // a folga de cima fica, é de onde a casinha cai
   Object.assign(box, { lines, wide });
 }
 
@@ -221,7 +200,7 @@ export function reveal(sheet, ink, x, wide) {
 }
 
 function bounce(row, t) {
-  const spot = t >= row.from && t < row.until ? hop(row.parts, t) : null;
+  const spot = t >= row.from && t < row.until ? ride(row.parts, row.keys, t) : null;
   const at = spot ? `translate3d(${spot.x.toFixed(1)}px, ${(-0.3 * spot.y).toFixed(3)}em, 0)` : "";
   if (at === row.at) return;
   row.at = at;
@@ -229,7 +208,7 @@ function bounce(row, t) {
   if (at) row.home.style.transform = at;
 }
 
-// chamado a cada quadro: a cor anda dentro das letras e a casinha marca a palavra, só com transform
+// chamado a cada quadro: a cor anda dentro das letras e a casinha vai na ponta dela, só com transform
 export function sweep(rows, t) {
   const dots = globalThis.devicePixelRatio || 1;
   for (const row of rows) {

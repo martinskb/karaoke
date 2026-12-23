@@ -210,6 +210,37 @@ def tidy(lines: list, voiced: list, strict: bool = True, least: float = 0.0) -> 
     return result
 
 
+def heard_key(line: dict) -> str:
+    """O que foi ouvido: se o texto ou o tempo da frase muda, ela precisa ser ouvida de novo."""
+    return f"{line['start']:.2f}-{line['end']:.2f} {line['text']}"
+
+
+def stamp(line: dict) -> dict:
+    return line | {"ouvida": heard_key(line)}
+
+
+def unheard(timing: dict | None) -> bool:
+    return bool(timing) and any(line["text"].split() and line.get("ouvida") != heard_key(line) for line in timing["lines"])
+
+
+def apply_heard(lines: list, found: dict) -> list:
+    """Põe nas frases os tempos ouvidos na voz (gpu/listen.py). Se a frase não foi reconhecida, os de antes ficam."""
+    result = []
+    for line in lines:
+        words, texts = found.get(heard_key(line)), line["text"].split()
+        if words is None:  # não estava na leva, ou mudou enquanto era ouvida
+            result.append(line)
+            continue
+        good = (len(words) == len(texts) and squashed(words) < 2 and all(a["end"] <= b["start"] + 0.02 for a, b in zip(words, words[1:]))
+                and mean(w["probability"] for w in words) >= 0.2 and words[-1]["end"] - words[0]["start"] >= 0.5 * (line["end"] - line["start"]))
+        if good:
+            words = [{"text": (" " if k else "") + text} | {n: v for n, v in word.items() if v is not None}
+                     for k, (text, word) in enumerate(zip(texts, words))]
+            line = line | {"start": words[0]["start"], "end": words[-1]["end"], "words": words}
+        result.append(stamp(line))  # reconhecida ou não, já foi ouvida: não volta para a fila
+    return result
+
+
 def without_backing(lines: list) -> list:
     """Voz de fundo "(assim)" cantada junto da principal sai: ninguém canta as duas em sequência.
     Se a letra inteira é assim, fica como está."""

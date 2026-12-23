@@ -18,7 +18,6 @@ body { background: var(--chao); color: var(--claro); }
 /* o palco vivo: a capa dentro da casa, a rua que acende com a música e o estouro do refrão */
 #stage { isolation: isolate; }
 #poster { position: absolute; z-index: -3; right: 0; top: 0; height: 100%; aspect-ratio: 1; clip-path: var(--casa); }
-#burst { position: absolute; z-index: -2; inset: 0; background: var(--singer-1); opacity: 0; transform-origin: 50% 35%; }
 .street { position: relative; overflow: hidden; pointer-events: none; }
 .street svg, .street div { position: absolute; inset: 0; width: 100%; height: 100%; }
 .street svg { stroke: none; }

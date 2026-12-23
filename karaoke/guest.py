@@ -28,7 +28,7 @@ GUEST_ROUTES = [
 EDIT_ROUTES = [
     ("GET", r"/(editor\.(js|css)|singers\.js)"),
     ("GET", r"/api/editaveis"),
-    ("GET", r"/api/songs/[\w-]{11}/(timing|audio/guia)"),
+    ("GET", r"/api/songs/[\w-]{11}/(timing|timing/ouvindo|audio/guia)"),
     ("PUT", r"/api/songs/[\w-]{11}/timing"),
     ("POST", r"/api/songs/[\w-]{11}/timing/voltar"),
 ]

@@ -62,12 +62,6 @@ export async function curtain(swap, name = "") {
   for (const animation of [cover, called, open]) animation && animation.cancel();
 }
 
-// entrada do refrão: a cor da voz toma o fundo do palco e baixa
-export function burst(node) {
-  if (still()) return;
-  node.animate([{ transform: "scaleY(0)", opacity: 0.95, easing: EASE }, { transform: "scaleY(1)", opacity: 0.8, offset: 0.4 }, { transform: "scaleY(1)", opacity: 0 }], { duration: 900 });
-}
-
 const loadImage = (url) => new Promise((resolve, reject) => {
   const image = new Image();
   image.crossOrigin = "anonymous";

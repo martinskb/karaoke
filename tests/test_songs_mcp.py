@@ -109,14 +109,42 @@ def test_a_bad_line_changes_nothing(env, row):
     assert lib.read_timing(ID) == before
 
 
-def test_refuses_old_reads_wrong_ids_and_songs_in_preparation(env):
+def test_refuses_old_reads_and_wrong_ids(env):
     _, call, lib, jobs = env
     old = seen(call)
     call("mover_tempos", id=ID, versao=old, segundos=1)
     assert "mudou" in call("mover_tempos", id=ID, versao=old, segundos=1)[1]
     assert all("não achei" in call("ler_musica", id=i)[1] for i in ("../../etc/x", "aaaaaaaaaaa"))
-    jobs.reserve(ID)
-    assert "preparada" in call("mover_tempos", id=ID, versao=seen(call), segundos=1)[1] and call("desfazer", id=ID)[0]
+    jobs.reserve(ID)  # com o computador ouvindo a voz ainda dá para corrigir
+    assert not call("mover_tempos", id=ID, versao=seen(call), segundos=1)[0] and not call("desfazer", id=ID)[0]
+
+
+def test_swaps_only_the_wrong_words(env):
+    _, call, lib, _ = env
+    assert "não achei" in call("trocar_palavras", id=ID, versao=seen(call), errado="gente", certo="x")[1]
+    assert "não achei" in call("trocar_palavras", id=ID, versao=seen(call), errado="jente", certo="gente", linha=2)[1]
+    assert "não achei" in call("trocar_palavras", id=ID, versao=seen(call), errado="jent", certo="gent")[1]  # só palavra inteira
+    assert not call("trocar_palavras", id=ID, versao=seen(call), errado="JENTE", certo="gente")[0]
+    first = lib.read_timing(ID)["lines"][0]
+    assert first["text"] == "oi gente" and first["words"][1] == {"text": " gente", "start": 11, "end": 12, "probability": 0.9}
+    assert call("trocar_palavras", id=ID, versao=seen(call), errado="tchau", certo="")[0]  # não deixa linha vazia
+
+
+def test_copies_from_the_reference_by_number(env):
+    _, call, lib, _ = env
+    assert not call("usar_referencia", id=ID, versao=seen(call), de=1, ate=1, ref_de=1)[0]
+    assert texts(lib) == ["oi gente", "vamos cantar", "tchau"]
+    assert "1 linhas" in call("usar_referencia", id=ID, versao=seen(call), de=1, ate=2, ref_de=1)[1]
+
+
+def test_corrections_in_a_row_are_heard_once_and_marked_times_are_kept(env):
+    _, call, lib, jobs = env
+    call("corrigir_linhas", id=ID, versao=seen(call), de=1, ate=1, linhas=["10.00-12.00 | - | <10.0>oi <10.3>gente"])
+    assert lib.read_timing(ID)["lines"][0]["ouvida"] and "ouvida" not in lib.read_timing(ID)["lines"][1]
+    assert jobs.claim() is None  # espera a leva acabar
+    now = jobs.clock()
+    jobs.clock = lambda: now + 60
+    assert jobs.claim()[0] == ID
 
 
 def test_colours_become_hues_and_go_back_to_the_cover(env):

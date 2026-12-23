@@ -26,14 +26,15 @@ export function sheet(box, lines) {
     start, end,
     scale: parseFloat(getComputedStyle(box.items[i]).fontSize) / base,
     color: colorOf(getComputedStyle(box.rows[i][0].ink).color),
-    rows: box.rows[i].map(({ parts }) => parts.map((part) => [part.text, part.start, part.end])),
+    rows: box.rows[i].map(({ parts }) => parts.map((part) => [part.text, part.start, part.end, part.fill ?? []])),
   }));
 }
 
-export function open({ box, timing, bursts, title, singer, cover, call }) {
+export function open({ box, timing, title, singer, cover, call }) {
   const colors = Object.fromEntries(["fundo", "faixa", "baixo", "ambar", "claro"].map((name) => [name, colorOf(`var(--${name})`)]));
   stage().open(JSON.stringify({
-    ...colors, burst: colorOf("var(--singer-1)"), cover: colorOf(cover || "var(--ambar)"), call, title, singer, bursts, offset: timing.offset,
+    burst: 0, bursts: [], // só o app versão 3 lê (e exige): tirar quando nenhum aparelho estiver nela
+    ...colors, cover: colorOf(cover || "var(--ambar)"), call, title, singer, offset: timing.offset,
     width: Math.round(innerWidth * dots()), size: Math.round(parseFloat(getComputedStyle(box).fontSize) * dots()), lines: sheet(box, timing.lines),
   }));
 }

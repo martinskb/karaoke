@@ -180,3 +180,22 @@ def test_backing_vocals_in_parentheses_leave_the_lines():
     assert [l["text"] for l in timing.without_backing(lines)] == ["main", "next"]
     allp = [{"text": "(a)", "start": 1.0, "end": 2.0, "words": []}, {"text": "(b)", "start": 2.0, "end": 3.0, "words": []}]
     assert timing.without_backing(allp) == allp  # letra toda entre parênteses não some
+
+
+def test_heard_times_only_enter_when_they_make_sense():
+    line = {"text": "mundo de sol", "start": 10, "end": 13, "singers": [1], "words": []}
+    key = timing.heard_key(line)
+
+    def word(start, end, probability=0.8, fill=None):
+        return {"start": start, "end": end, "probability": probability, "fill": fill}
+
+    good = [word(10.1, 11, fill=[0.8]), word(11, 11.4), word(11.5, 13)]
+    done = timing.apply_heard([line], {key: good})[0]
+    assert (done["start"], done["end"], done["singers"]) == (10.1, 13, [1])
+    assert [w["text"] for w in done["words"]] == ["mundo", " de", " sol"] and done["words"][0]["fill"] == [0.8] and "fill" not in done["words"][1]
+    assert not timing.unheard({"lines": [done]}) and timing.unheard({"lines": [done | {"text": "outro"}]})
+    for bad in ([], good[:2], [word(10, 11), word(10.5, 12), word(12, 13)], [word(10, 10.5), word(10.5, 10.8), word(10.8, 11)],
+                [w | {"probability": 0.05} for w in good]):
+        kept = timing.apply_heard([line], {key: bad})[0]
+        assert kept["words"] == [] and not timing.unheard({"lines": [kept]})  # fica como estava e não volta para a fila
+    assert timing.apply_heard([line], {"outra": good}) == [line]

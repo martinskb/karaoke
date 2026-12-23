@@ -53,6 +53,7 @@ class Word(BaseModel):
     start: Seconds
     end: Seconds
     probability: float
+    fill: list[Annotated[float, Field(ge=0, le=1)]] | None = Field(default=None, max_length=16)  # nota segurada: quanto já encheu
 
 
 class Line(BaseModel):
@@ -61,6 +62,7 @@ class Line(BaseModel):
     end: Seconds
     words: list[Word] = Field(max_length=100)
     singers: list[Annotated[int, Field(ge=0, le=5)]] = Field(default=[], max_length=6)  # quem canta; vazio = todos
+    ouvida: str | None = Field(default=None, max_length=350)  # ver timing.heard_key
 
 
 class Timing(BaseModel):
@@ -189,12 +191,19 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
     @app.put("/api/songs/{id}/timing")
     def set_timing(id: str, timing: Timing):
         song(id)
-        library.write_timing(id, timing.model_dump())
+        library.write_timing(id, timing.model_dump(exclude_none=True))
+        jobs.listen(id)
+        return {"ouvindo": jobs.listening(id)}
+
+    @app.get("/api/songs/{id}/timing/ouvindo")
+    def listening(id: str):
+        song(id)
+        return {"ouvindo": jobs.listening(id)}
 
     @app.post("/api/songs/{id}/timing/voltar")
     def previous(id: str):
         song(id)
-        if jobs.busy(id) or not library.previous_timing(id):
+        if (jobs.busy(id) and not library.read_timing(id)) or not library.previous_timing(id):
             raise HTTPException(409, "não há versão anterior desta letra")
 
     @app.put("/api/songs/{id}/favorita")
