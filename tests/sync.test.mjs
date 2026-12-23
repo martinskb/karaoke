@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, cue, leadIn, fill, shiftFrom, nearness } from "../web/sync.js";
+import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -58,4 +58,29 @@ test("a próxima frase só clareia perto da hora de entrar", () => {
   assert.equal(nearness(5), null);
   assert.equal(nearness(-0.1), null);
   assert.ok(nearness(0.2) > nearness(1.5) && nearness(1.5) > 0.5);
+});
+
+test("a borda da cor acompanha cada palavra e termina enchendo a faixa", () => {
+  const keys = rowKeys([{ start: 1, end: 2, left: 50, right: 150 }, { start: 3, end: 4, left: 160, right: 300 }], 800);
+  assert.equal(edge(keys, 0), 0);
+  assert.equal(edge(keys, 1), 50);
+  assert.equal(edge(keys, 1.5), 100);
+  assert.equal(edge(keys, 4), 300);
+  assert.equal(edge(keys, 9), 800);
+});
+
+test("tempos fora de ordem não fazem a cor voltar", () => {
+  const keys = rowKeys([{ start: 2, end: 3, left: 0, right: 90 }, { start: 2.5, end: 2.4, left: 95, right: 200 }], 400);
+  let before = 0;
+  for (let t = 1; t < 5; t += 0.05) {
+    const x = edge(keys, t);
+    assert.ok(Number.isFinite(x) && x >= before);
+    before = x;
+  }
+});
+
+test("frase sem palavras marcadas divide o tempo pelo tamanho", () => {
+  const parts = spread({ text: "oi casa", start: 0, end: 7 });
+  assert.deepEqual(parts.map((p) => [p.text, p.start, p.end]), [["oi ", 0, 3], ["casa", 3, 7]]);
+  assert.equal(spread({ text: "夜の歌", start: 0, end: 3 }).length, 3);
 });

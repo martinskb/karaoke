@@ -153,3 +153,15 @@ def test_updating_a_song_keeps_its_place_in_the_list(tmp_path):
         os.utime(library.dir(id) / "meta.json", (1000 + i, 1000 + i))
     library.update(ids[0], title="outro nome")
     assert [m["id"] for m in library.list()] == ids
+
+
+def test_the_phone_gets_the_song_position_moving_with_the_clock():
+    now = [100.0]
+    stage = palco.Stage(clock=lambda: now[0])
+    stage.after(0)
+    stage.told = now[0]
+    stage.now = {"pos": 10.0, "pausado": False, "velocidade": 80}
+    now[0] += 5
+    assert stage.playing()["pos"] == 14.0
+    stage.now["pausado"] = True
+    assert stage.playing()["pos"] == 10.0

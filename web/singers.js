@@ -11,6 +11,3 @@ export function colorAt(singers) {
   const colors = (singers ?? []).filter((i) => SINGERS[i]).map((i) => `var(--singer-${i}, ${SINGERS[i].color})`);
   return colors.slice(1).reduce((mix, color, k) => `color-mix(in srgb, ${mix}, ${color} ${Math.round(100 / (k + 2))}%)`, colors[0] ?? null);
 }
-
-// a parte ainda não cantada: a mesma cor, mais apagada, para o cantado se destacar
-export const tint = (color) => `color-mix(in srgb, ${color} 42%, var(--tint-mix, #9aa1b1))`;

@@ -1,5 +1,6 @@
 import { toast } from "./toast.js";
 import { editLyrics } from "./editor.js";
+import { beat, curtain, progressBar, repaint, still } from "./faixa.js";
 import { createLane } from "./lane.js";
 import { calibrate, listMics, openMic } from "./mic.js";
 import { advice } from "./notes.js";
@@ -8,11 +9,10 @@ import { createPlayer } from "./player.js";
 import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
 import { createScore, distance } from "./score.js";
 import { PRESETS, load, presetOf, save as saveAids } from "./settings.js";
-import { activeAt, cue, fill, leadIn, approach, rollLines, shiftFrom } from "./sync.js";
+import { activeAt, cue, leadIn, approach, rollLines, shiftFrom, sweep } from "./sync.js";
 import { artistName, shortTitle } from "./title.js";
 
 const $ = (selector) => document.querySelector(selector);
-const DEFAULT_COLORS = { accent: "hsl(43 100% 71%)", accent2: "hsl(330 95% 72%)", hue: 168, hues: [210, 350, 140] };
 const STATES = {
   fila: "Esperando o computador preparar", baixando: "Baixando", separando: "Separando a voz", alinhando: "Sincronizando a letra", analisando: "Lendo a melodia",
   sem_letra: "Sem letra", pronta: "Pronta", erro: "Erro",
@@ -66,7 +66,6 @@ async function api(path, method = "GET", body) {
 
 // ---------- biblioteca ----------
 
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ytThumb = (id) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
 const IDLE = ["pronta", "sem_letra", "erro"];
 
@@ -80,10 +79,14 @@ let shownArt = "";
 const statusOf = (song) => (song.error ? `Erro: ${song.error}` : STATES[song.state]);
 const picked = () => songs.find((s) => s.id === chosen);
 
-function songRow(song, index) {
+function songRow(song) {
   const side = song.state === "pronta" ? artistName(song.channel) : statusOf(song);
   const row = el("button", { type: "button", className: "row-song" },
-    el("span", {}, String(index + 1)), el("b", {}, shortTitle(song.title, song.channel)), el("span", {}, side));
+    el("b", {}, shortTitle(song.title, song.channel)), el("span", {}, side));
+  if (!IDLE.includes(song.state)) {
+    row.classList.add("filling");
+    row.prepend(progressBar(song.state));
+  }
   row.dataset.id = song.id;
   row.onclick = () => select(song.id);
   return el("li", {}, row);
@@ -94,16 +97,16 @@ function showSongs(next) {
   if (!picked()) chosen = songs[0]?.id ?? null;
   const focused = document.activeElement?.dataset.id;
   const listed = order === "cantadas" ? songs.toSorted((a, b) => b.vezes - a.vezes) : order === "favoritas" ? songs.filter((s) => s.favorita) : songs;
-  $("#songs").replaceChildren(...listed.map(songRow));
+  $("#songs").replaceChildren(...listed.map((song) => songRow(song)));
   $("#turns").replaceChildren(...turns.flatMap((entry) => {
     const song = songs.find((s) => s.id === entry.song_id);
     if (!song) return [];
     const row = el("button", { type: "button", className: "row-song", title: "Cantar agora" },
-      el("span", {}, "vez"), el("b", {}, entry.name), el("span", {}, shortTitle(song.title, song.channel)));
+      el("b", {}, shortTitle(song.title, song.channel)), el("span", {}, `vez de ${entry.name}`));
     row.onclick = () => sing(song, entry);
     return [el("li", {}, row)];
   }));
-  if (songs.length && !listed.length) $("#songs").replaceChildren(el("li", { className: "hint" }, "Nenhuma favorita ainda. Abra uma música e toque em favoritar."));
+  if (songs.length && !listed.length) $("#songs").replaceChildren(el("li", { className: "hint" }, "Nenhuma favorita ainda. Escolha uma música e toque em Favoritar."));
   if (!songs.length) $("#songs").replaceChildren(el("li", { className: "hint" }, "Nenhuma música ainda. Procure a primeira acima."));
   if (focused) $(`#songs [data-id="${CSS.escape(focused)}"]`)?.focus();
   filterSongs();
@@ -135,9 +138,9 @@ function showNow() {
   $("#nowTitle").classList.toggle("long", name.length > 22);
   $("#nowBy").textContent = song
     ? [artistName(song.channel), song.duration && minutes(song.duration), (song.state !== "pronta" || song.error) && statusOf(song)].filter(Boolean).join(", ")
-    : "Procure uma música ao lado.";
+    : "Procure a primeira música aqui em cima.";
   $("#acts").replaceChildren(...(song ? actionsFor(song) : []));
-  if (moved && !calm) $("#nowTitle").animate([{ opacity: 0, translate: "0 .35em" }, { opacity: 1, translate: "0 0" }], { duration: 500, easing: "cubic-bezier(.22,1,.36,1)" });
+  if (moved && !still()) $("#nowTitle").animate([{ opacity: 0, transform: "translateX(-.5em)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "cubic-bezier(.22,1,.36,1)" });
   paint(song);
 }
 
@@ -146,45 +149,34 @@ async function paint(song) {
   const art = song ? song.art || ytThumb(song.id) : "";
   if (art === shownArt) return;
   shownArt = art;
-  const found = (art && (await paletteFrom(art))) || DEFAULT_COLORS;
-  if (art !== shownArt) return;
-  const hue = found.hue ?? found.accent.match(/\d+/)[0];
-  $("#library").style.setProperty("--accent", DEFAULT_COLORS.accent);
-  document.documentElement.style.setProperty("--hue", hue); // as janelas (letra) seguem a mesma cor
-  singerColors(found);
-  const layer = el("div", {}, el("i", { className: "tint" }), el("i", { className: "art" }));
-  layer.firstChild.style.setProperty("--hue", hue);
-  if (art) layer.lastChild.style.backgroundImage = `url(${JSON.stringify(art.replace("600x600bb", "1200x1200bb"))})`;
-  const clear = () => { while (layer.previousSibling) layer.previousSibling.remove(); };
-  layer.onanimationend = clear;
-  $("#wash").append(layer);
-  if (calm) clear();
+  const found = art && (await paletteFrom(art));
+  if (art === shownArt) repaint(found);
 }
 
 function actionsFor(song) {
-  const quiet = (label, action) => Object.assign(button(label, action), { className: "quiet" });
+  const quiet = button;
   const actions = [];
-  if (song.state === "pronta") actions.push(Object.assign(button("Cantar", () => sing(song)), { className: "fill" }));
-  if (song.state === "erro") actions.push(quiet("tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
+  if (song.state === "pronta") actions.push(Object.assign(button("Cantar", () => sing(song)), { className: "sing" }));
+  if (song.state === "erro") actions.push(quiet("Tentar de novo", () => api(`songs/${song.id}/retry`, "POST").then(refresh)));
   if (IDLE.includes(song.state)) {
-    if (song.state === "pronta") actions.push(quiet("corrigir letra", () => editLyrics({ id: song.id, title: song.title, api })),
-      quiet(song.favorita ? "★ favorita" : "favoritar", () => api(`songs/${song.id}/favorita`, "PUT", { favorita: !song.favorita }).then(refresh)));
-    const menu = el("div", { id: "more", popover: "auto" }, quiet("trocar letra", () => openLyrics(song)), quiet("trocar capa", () => pickCover(song)), quiet("renomear", async () => {
+    if (song.state === "pronta") actions.push(quiet("Corrigir letra", () => editLyrics({ id: song.id, title: song.title, api })),
+      quiet(song.favorita ? "★ Favorita" : "Favoritar", () => api(`songs/${song.id}/favorita`, "PUT", { favorita: !song.favorita }).then(refresh)));
+    const menu = el("div", { id: "more", popover: "auto" }, quiet("Trocar letra", () => openLyrics(song)), quiet("Trocar capa", () => pickCover(song)), quiet("Renomear", async () => {
       const title = prompt("Nome da música", song.title)?.trim();
       if (!title) return;
       await api(`songs/${song.id}/title`, "PUT", { title });
       await refresh();
-    }), Object.assign(quiet("apagar música", async () => {
+    }), Object.assign(quiet("Apagar música", async () => {
       if (!confirm(`Apagar "${song.title}"?`)) return;
       await api(`songs/${song.id}`, "DELETE");
       await refresh();
-    }), { className: "quiet danger" }));
+    }), { className: "danger" }));
     menu.addEventListener("click", () => menu.hidePopover());
-    const more = el("button", { type: "button", className: "quiet" }, "mais…");
+    const more = el("button", { type: "button" }, "Mais");
     more.popoverTargetElement = menu;
     menu.onbeforetoggle = () => {
       const at = more.getBoundingClientRect();
-      Object.assign(menu.style, { left: `${at.left}px`, bottom: `${innerHeight - at.top + 8}px` });
+      Object.assign(menu.style, { left: `${at.left}px`, top: `${at.bottom + 2}px` });
     };
     actions.push(more, menu);
   }
@@ -298,7 +290,7 @@ function resultRow(video) {
   };
   return el("li", {}, el("img", { className: "thumb", alt: "", src: ytThumb(video.id) }),
     el("span", {}, el("b", {}, video.title), el("small", {}, `${video.channel}, ${minutes(video.duration)}`, video.timed ? el("em", { className: "timed" }, " letra com tempo") : "")),
-    el("span", { className: "choose" }, button("prévia", preview), button("adicionar", add)));
+    el("span", { className: "choose" }, button("Prévia", preview), button("Baixar", add)));
 }
 
 addEventListener("keydown", (event) => {
@@ -380,12 +372,12 @@ $("#paste").onsubmit = (event) => {
 // ---------- cantar ----------
 
 let player, timing, songId, frame, drawn;
-let filling = []; // [span, palavra ou linha] da linha atual
+let rows = []; // as faixas da frase cantada
 
 let loading = false;
 let finished = false;
 let aids = load(localStorage);
-let melody, score, mic, trail, loop, lineScore, ended, lane, colors;
+let melody, score, mic, trail, loop, ended, lane;
 
 let playing; // a música no palco
 let singer = ""; // de quem é a vez
@@ -416,16 +408,17 @@ async function sing(song, entry) {
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
   score = melody && createScore(melody);
   lane = melody && createLane($("#lane"), melody);
-  setColors(null);
-  if (song.art) paletteFrom(song.art).then((found) => songId === song.id && setColors(found));
+  select(song.id); // a cor da tela passa a ser a desta música
+  api(`songs/${song.id}/notas`).catch(() => []).then(([best]) => songId === song.id && ($("#record").textContent = best ? `Recorde: ${best.nota}, de ${best.nome}` : ""));
   resetScore();
   setLoop(null);
   $("#lane").hidden = !melody;
   $("#micButton").hidden = !melody;
-  $("#songTitle").textContent = `${singer ? `${singer}: ` : ""}${shortTitle(song.title, song.channel)}`;
-  const cover = song.art ? `url(${JSON.stringify(song.art.replace("600x600bb", "1200x1200bb"))})` : "";
-  $("#art").style.backgroundImage = cover;
-  $("#sleeve").style.backgroundImage = cover;
+  $("#songTitle").textContent = shortTitle(song.title, song.channel);
+  $("#singer").textContent = singer ? `${singer} cantando` : artistName(song.channel);
+  $("#sleeve").style.backgroundImage = `url(${JSON.stringify(song.art || ytThumb(song.id))})`;
+  $("#roll").lines = null;
+  showAfter();
   $("#origin").textContent = ORIGINS[timing.source];
   $("#seek").max = player.duration;
   applyVolumes();
@@ -434,25 +427,40 @@ async function sing(song, entry) {
   enterStage();
 }
 
-const applyVolumes = () => document.querySelectorAll("[data-track]").forEach((s) => player.setVolume(s.dataset.track, +s.value));
+// de quem é a próxima vez, no alto do palco
+function showAfter() {
+  const next = nextEntry();
+  $("#after").replaceChildren(...(next ? ["A seguir ", el("b", {}, next.name), `, ${shortTitle(next.title, next.channel)}`] : []));
+}
 
-// o nome em destaque desliza até o título do player
+// a voz em três modos, os mesmos da TV: volume de [apoio, original]
+const VOICES = { instrumental: [0, 0], apoio: [1, 0], original: [1, 1] };
+const track = (name) => $(`[data-track=${name}]`);
+const voiceNow = () => Object.keys(VOICES).find((k) => VOICES[k][0] === +track("backing").value && VOICES[k][1] === +track("lead").value);
+
+function applyVolumes() {
+  document.querySelectorAll("[data-track]").forEach((s) => player.setVolume(s.dataset.track, +s.value));
+  for (const b of document.querySelectorAll("[data-voz]")) b.setAttribute("aria-pressed", b.dataset.voz === voiceNow());
+}
+
+function setVoice(kind) {
+  [track("backing").value, track("lead").value] = VOICES[kind];
+  applyVolumes();
+  tell();
+}
+for (const b of document.querySelectorAll("[data-voz]")) b.onclick = () => setVoice(b.dataset.voz);
+
 function enterStage() {
-  const swap = () => {
-    $("#nowTitle").style.viewTransitionName = "";
+  curtain(() => {
+    if (!player) return;
     $("#library").hidden = true;
     $("#stage").hidden = false;
     applyAids();
     wake();
     $("#play").focus();
+    cancelAnimationFrame(frame);
     tick();
-  };
-  if (!document.startViewTransition || calm || $("#library").hidden) return swap();
-  $("#nowTitle").style.viewTransitionName = "titulo";
-  document.startViewTransition(() => {
-    swap();
-    $("#songTitle").style.viewTransitionName = "titulo";
-  }).finished.finally(() => ($("#songTitle").style.viewTransitionName = ""));
+  });
 }
 
 function leave() {
@@ -464,8 +472,11 @@ function leave() {
   tell();
   clearTimeout(idleTimer);
   refresh();
-  $("#stage").hidden = true;
-  $("#library").hidden = false;
+  return curtain(() => {
+    if (player) return; // já entrou outra
+    $("#stage").hidden = true;
+    $("#library").hidden = false;
+  });
 }
 
 function tick() {
@@ -473,12 +484,12 @@ function tick() {
   const { line, next, count } = cue(timing, now);
   const key = `${line}:${next}`;
   if (key !== drawn) {
-    if (drawn !== null) scoreLine(Number(drawn.split(":")[0]));
+    showScore();
     drawn = key;
     draw(line, next);
   }
-  $("#count").textContent = (player.waiting > 0.05 ? Math.ceil(player.waiting - 0.05) : count) ?? "";
-  for (const [span, item] of filling) span.style.setProperty("--p", `${fill(item, now - timing.offset) * 100}%`);
+  beat($("#count"), String((player.waiting > 0.05 ? Math.ceil(player.waiting - 0.05) : count) ?? ""));
+  sweep(rows, now - timing.offset);
   if (timing.lines[next]) approach($("#roll"), next, timing.lines[next].start - (now - timing.offset));
   train(now);
   if (player.ended && !finished && loop?.b == null) {
@@ -494,7 +505,7 @@ function tick() {
 }
 
 function draw(index, nextIndex) {
-  filling = rollLines($("#roll"), timing.lines, index, nextIndex);
+  rows = rollLines($("#roll"), timing.lines, index, nextIndex);
   [...$("#marks").children].forEach((li, i) => li.classList.toggle("on", i === index));
 }
 
@@ -540,7 +551,7 @@ function toggle() {
 
 // ---------- tom, velocidade e controle pelo celular ----------
 
-const tell = stageTeller("", () => player && !finished && { song_id: songId, nome: singer, pausado: !player.playing, tom: tone, velocidade: speed });
+const tell = stageTeller("", () => player && !finished && { song_id: songId, nome: singer, pausado: !player.playing, tom: tone, velocidade: speed, voz: Math.max(0, Object.keys(VOICES).indexOf(voiceNow())), pos: player.position() });
 setInterval(() => player && tell(), 5000); // se o servidor reiniciou, ele volta a saber o que toca
 
 function showTuning() {
@@ -593,16 +604,17 @@ listenRemote("", ({ acao, valor }) => {
     tell();
   }
   if (acao === "voz") {
-    const lead = $("[data-track=lead]");
-    lead.value = +lead.value ? 0 : 1;
-    applyVolumes();
-    say(+lead.value ? "Com a voz original" : "Sem a voz original", { icon: "voice" });
+    const kinds = Object.keys(VOICES);
+    setVoice(kinds[valor] ?? kinds[(kinds.indexOf(voiceNow()) + 1) % kinds.length]);
+    say($(`[data-voz=${voiceNow()}]`).textContent, { icon: "voice" });
   }
   if (acao === "tom") tune({ tone: valor ?? 0 });
   if (acao === "velocidade") tune({ speed: valor ?? 100 });
 });
 
 // ---------- fim da música: nota, recordes e quem é o próximo ----------
+
+onresize = () => (drawn = null); // as faixas são medidas de novo
 
 const nextEntry = () => turns.find((t) => songs.some((s) => s.id === t.song_id));
 
@@ -659,38 +671,13 @@ $("#nextTurn").onclick = async () => {
 
 function resetScore() {
   score?.reset();
-  [trail, lineScore, ended] = [[], null, false];
+  [trail, ended] = [[], false];
   showScore();
 }
 
 function showScore() {
   const total = score?.total() ?? null;
-  const parts = [];
-  if (lineScore !== null) parts.push(`Linha: ${lineScore}`);
-  if (total !== null) parts.push(`${ended ? "Nota final" : "Total"}: ${total}`);
-  $("#score").textContent = parts.join(" · ");
-}
-
-function scoreLine(index) {
-  const line = timing.lines[index];
-  if (!line || !score) return;
-  lineScore = score.total(line.start + timing.offset, line.end + timing.offset);
-  showScore();
-}
-
-
-// as 3 cores dos cantores saem da capa (editor, letra no palco e janelas usam --singer-N)
-function singerColors(found) {
-  (found?.hues ?? DEFAULT_COLORS.hues).forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
-}
-
-function setColors(found) {
-  singerColors(found);
-  const base = found ?? DEFAULT_COLORS;
-  colors = { ...base, hue: base.hue ?? base.accent.match(/\d+/)[0], accent: DEFAULT_COLORS.accent }; // cor da capa só tinge; o destaque é o âmbar do abajur
-  $("#stage").style.setProperty("--accent", colors.accent);
-  $("#stage").style.setProperty("--accent2", colors.accent2);
-  $("#stage").style.setProperty("--hue", (colors.hue ?? colors.accent.match(/\d+/)[0]));
+  $("#score").textContent = total ?? "";
 }
 
 function train(now) {
@@ -717,7 +704,7 @@ function train(now) {
   }
   showMeter(offsets);
   const sung = live ? (trail.at(-1)?.note ?? null) : null;
-  if (aids.guia) lane(now, { score, sung, mic: Boolean(mic), ...colors });
+  if (aids.guia) lane(now, { score, sung, mic: Boolean(mic), accent: "#ffd66b" });
 }
 
 function showMeter(offsets) {
@@ -808,6 +795,7 @@ $("#play").onclick = toggle;
 $("#seek").oninput = (event) => {
   setLoop(null);
   player.seek(+event.target.value);
+  tell();
   if (+event.target.value < 1) resetScore();
 };
 $("#earlier").onclick = () => nudge(-0.5);
@@ -815,7 +803,7 @@ $("#later").onclick = () => nudge(0.5);
 $("#mark").onclick = () => setMarking($("#marks").hidden);
 $("#full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("#stage").requestFullscreen());
 for (const slider of document.querySelectorAll("[data-track]")) {
-  slider.oninput = () => player.setVolume(slider.dataset.track, +slider.value);
+  slider.oninput = applyVolumes;
 }
 addEventListener("keydown", (event) => {
   // em botão, o espaço já clica

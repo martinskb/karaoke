@@ -25,6 +25,8 @@ class Now(BaseModel):
     pausado: bool = False
     tom: int = Field(default=0, ge=-6, le=6)
     velocidade: int = Field(default=100, ge=70, le=120)
+    voz: int = Field(default=0, ge=0, le=2)  # instrumental, apoio, original
+    pos: float = Field(default=0, ge=0, le=7200)  # s da música: o celular mostra a mesma frase
 
 
 class Turn(BaseModel):
@@ -37,7 +39,7 @@ class Stage:
 
     def __init__(self, clock=time.monotonic):
         self.clock, self._lock = clock, threading.Lock()
-        self.count, self.touches, self.now, self.seen = 0, deque(maxlen=20), None, None
+        self.count, self.touches, self.now, self.seen, self.told = 0, deque(maxlen=20), None, None, 0.0
 
     def touch(self, action: str, value: int | None):
         with self._lock:
@@ -51,7 +53,10 @@ class Stage:
 
     def playing(self) -> dict | None:
         alive = self.seen is not None and self.clock() - self.seen < 2 * WAIT + 5  # TV desligada no meio da música
-        return self.now if alive else None
+        if not alive or not self.now:
+            return None
+        gone = 0 if self.now.get("pausado") else (self.clock() - self.told) * self.now.get("velocidade", 100) / 100
+        return self.now | {"pos": round(self.now.get("pos", 0) + gone, 2)}
 
 
 def add_routes(app: FastAPI, library, turns: Queue):
@@ -83,6 +88,7 @@ def add_routes(app: FastAPI, library, turns: Queue):
     def tell(request: Request, new: Now):
         stage = stages[request.state.screen]
         before, stage.seen = stage.now, stage.clock()
+        stage.told = stage.seen
         song = library.get(new.song_id) if new.song_id else None
         stage.now = song and new.model_dump() | {"title": song["title"], "art": song.get("art")}
         if song and (before or {}).get("song_id") != new.song_id:

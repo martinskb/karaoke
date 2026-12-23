@@ -3,32 +3,33 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101614">
+  <meta name="theme-color" content="#13295c">
   <title>Lá em casa: pedir música</title>
   <link rel="icon" href="icone.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icone-180.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="faixa.css">
   <link rel="stylesheet" href="celular.css">
   <link rel="stylesheet" href="editor.css">
 </head>
 <body data-tab="pedir">
-  <div id="art" aria-hidden="true"></div>
   <p id="msg" role="status"></p>
   <form id="who">
-    <p class="brand"><img src="icone.svg" alt="" width="40" height="40"><b>Lá em casa</b></p>
+    <p class="brand"><img src="marca.svg" alt=""><b>Lá em casa</b></p>
     <h1>Como te chamam?</h1>
     <label class="hidden" for="name">Seu nome</label>
     <input id="name" name="name" maxlength="30" required autocomplete="nickname" placeholder="Seu nome">
-    <button class="fill">Entrar</button>
+    <button class="go">Entrar</button>
   </form>
   <main id="room" hidden>
     <header class="top">
-      <p class="brand"><img src="icone.svg" alt="" width="28" height="28"><b>Lá em casa</b></p>
+      <p class="brand"><img src="marca.svg" alt=""><b>Lá em casa</b></p>
       <button id="rename" class="avatar" aria-label="Trocar de nome"><span id="initial"></span></button>
     </header>
     <p id="off" role="status" hidden>O computador do karaokê está desligado. Pode pedir: o que já está pronto vale, e música nova é preparada quando ele ligar.</p>
 
     <section id="pedir" class="tab">
+      <div id="mine" class="band" hidden><small id="mineWhen"></small><b id="mineTitle"></b></div>
       <h1 id="hello"></h1>
       <form id="search" role="search">
         <label class="field">
@@ -41,7 +42,7 @@
           <label><input type="radio" name="language" value="en"><span>Inglês</span></label>
           <label><input type="radio" name="language" value="ja"><span>Japonês</span></label>
         </fieldset>
-        <button class="fill">Buscar</button>
+        <button class="go">Buscar</button>
       </form>
       <ul id="results"></ul>
       <div id="readyBox">
@@ -53,19 +54,21 @@
 
     <section id="fila" class="tab">
       <div id="live" hidden>
-        <h2>Tocando agora</h2>
-        <div class="card">
-          <p><b id="liveTitle"></b><small id="liveWho"></small></p>
-          <div class="controls">
-            <button id="livePause" class="fill"></button>
-            <button id="liveVoice" class="soft">Trocar voz</button>
-            <button id="liveEnd" class="soft">Encerrar</button>
-          </div>
-          <div class="step"><span>Tom</span><button class="soft" data-step="tom" data-by="-1" aria-label="Tom mais grave">−</button><output id="liveTone"></output><button class="soft" data-step="tom" data-by="1" aria-label="Tom mais agudo">+</button></div>
-          <div class="step"><span>Velocidade</span><button class="soft" data-step="velocidade" data-by="-10" aria-label="Mais devagar">−</button><output id="liveSpeed"></output><button class="soft" data-step="velocidade" data-by="10" aria-label="Mais rápido">+</button></div>
+        <div class="song"><img id="liveArt" class="cover" alt=""><p><b id="liveTitle"></b><small id="liveWho"></small></p></div>
+        <div id="roll" aria-hidden="true"></div>
+        <div class="controls">
+          <button id="livePause" class="go"></button>
+          <button id="liveEnd">Encerrar</button>
+        </div>
+        <div id="voices" role="group" aria-label="Voz">
+          <button data-voz="0">Instrumental</button><button data-voz="1">Apoio</button><button data-voz="2">Original</button>
+        </div>
+        <div class="steps">
+          <div class="step"><span>Tom</span><button data-step="tom" data-by="-1" aria-label="Tom mais grave">−</button><output id="liveTone"></output><button data-step="tom" data-by="1" aria-label="Tom mais agudo">+</button></div>
+          <div class="step"><span>Velocidade</span><button data-step="velocidade" data-by="-10" aria-label="Mais devagar">−</button><output id="liveSpeed"></output><button data-step="velocidade" data-by="10" aria-label="Mais rápido">+</button></div>
         </div>
       </div>
-      <h2>A vez de cantar</h2>
+      <h2>A seguir</h2>
       <ol id="turns"></ol>
       <p class="empty" id="turnsEmpty">Ninguém na vez. Toque em Cantar numa música pronta.</p>
       <div id="downloads" hidden>
@@ -86,7 +89,7 @@
 
     <nav id="tabs" aria-label="Seções">
       <button data-go="pedir" aria-current="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Pedir</button>
-      <button data-go="fila"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>Fila<i id="badge" hidden></i></button>
+      <button data-go="fila"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>Cantando<i id="badge" hidden></i></button>
       <button data-go="letras"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/></svg>Letras</button>
     </nav>
   </main>

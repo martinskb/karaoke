@@ -1,7 +1,7 @@
 import { singerHues } from "../web/palette.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { palette } from "../web/palette.js";
+import { palette, bandLight, brightness } from "../web/palette.js";
 
 const pixels = (...colors) => new Uint8ClampedArray(colors.flatMap(([n, r, g, b]) => Array(n).fill([r, g, b, 255]).flat()));
 const hue = (css) => +css.match(/hsl\((\d+)/)[1];
@@ -25,4 +25,8 @@ test("três cantores: as cores da capa, distintas entre si", () => {
     for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) assert.ok(gap(hues[i], hues[j]) >= 50, `${ranked} ${i}/${j}`);
   }
   assert.deepEqual(singerHues([300, 100, 40]).slice(0, 3), [300, 100, 40]); // capa colorida: usa as dela
+});
+
+test("a faixa de qualquer cor deixa a letra branca legível", () => {
+  for (let h = 0; h < 360; h += 5) assert.ok(0.92 / (brightness(h, 0.62, bandLight(h) / 100) + 0.05) >= 4.5, `matiz ${h}`);
 });

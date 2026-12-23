@@ -1,7 +1,8 @@
 // Tela da TV: letra grande e quatro setas.
 import { paletteFrom } from "./palette.js";
 import { createLane } from "./lane.js";
-import { cue, fill, leadIn, approach, rollLines } from "./sync.js";
+import { cue, leadIn, approach, rollLines, sweep } from "./sync.js";
+import { beat, curtain, progressBar, repaint, still } from "./faixa.js";
 import { artistName, shortTitle } from "./title.js";
 import { toast } from "./toast.js";
 import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
@@ -17,9 +18,9 @@ let songs = [];
 let queue = [];
 let turns = []; // a vez de cada um, pedida no celular
 let computer = true;
-let now = null; // { song, name, timing, drawn, filling }
+let now = null; // { song, name, timing, drawn, rows }
 let waiting = null; // contagem antes do play
-const MODES = { tv: "Só o instrumental", apoio: "Com vocais de apoio", guia: "Original, com a voz" };
+const MODES = { tv: "Instrumental", apoio: "Apoio", guia: "Original" };
 let mode = localStorage.getItem("mode");
 if (!MODES[mode]) mode = "tv";
 let switching = false;
@@ -67,72 +68,59 @@ let painted;
 async function paint(art) {
   if (art === painted) return;
   painted = art;
-  const url = art ? `url(${JSON.stringify(art.replace("600x600bb", "1200x1200bb"))})` : "";
-  $("#art").style.backgroundImage = url;
-  $("#sleeve").style.backgroundImage = url;
   const found = art && (await paletteFrom(art));
-  if (art !== painted) return;
-  // cores dos cantores tiradas da capa
-  (found?.hues ?? [210, 350, 140]).forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
-  // a marca fica: âmbar de abajur nos destaques; a capa tinge o verde (matiz) e o brilho
-  document.documentElement.style.setProperty("--hue", found ? found.accent.match(/\d+/)[0] : "168");
+  if (art === painted) repaint(found);
 }
 
-function feature(song) {
+// a música escolhida, na faixa âmbar. step: de que lado ela veio
+let painting;
+function feature(song, detail = "", step = 0) {
   if (now) return;
-  $("#title").textContent = song ? shortTitle(song.title, song.channel) : "Lá em casa";
-  $("#artist").textContent = song ? artistName(song.channel) : "Peça a primeira música pelo celular.";
-  paint(song?.art);
-}
-
-// "9 de 16" e o esmaecido nas pontas mostram que a lista continua
-function showPlace(button) {
-  const buttons = [...document.querySelectorAll("#list button")];
-  $("#place").textContent = buttons.length > 1 ? `${ORDERS[order]}, ${buttons.indexOf(button) + 1} de ${buttons.length}` : "";
-  const list = $("#list");
-  list.style.setProperty("--fade-top", list.scrollTop > 2 ? "6vh" : "0px");
-  list.style.setProperty("--fade-bottom", list.scrollTop + list.clientHeight < list.scrollHeight - 2 ? "6vh" : "0px");
+  const text = song ? shortTitle(song.title, song.channel) : "Peça uma música pelo celular";
+  $("#artist").textContent = detail;
+  clearTimeout(painting);
+  painting = setTimeout(() => !now && paint(song?.art), painted === undefined ? 0 : 260); // passando rápido, a cor espera
+  if ($("#title").textContent === text) return;
+  const inner = el("span", {}, text);
+  $("#title").replaceChildren(inner);
+  $("#title").classList.toggle("long", text.length > 18);
+  if (step && !still()) inner.animate([{ transform: `translate3d(0, ${step * 45}%, 0)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" });
+  scrollTitle(inner);
 }
 
 // título cortado: depois de uma pausa ele rola sozinho até o fim. Um elemento só, só transform
-let marquee;
 let marqueeTimer;
-function scrollTitle(button) {
-  stopTitle();
-  if (lite) return;
-  const title = button.querySelector("b");
-  const text = title.firstChild;
-  const hidden = text.offsetWidth - title.clientWidth;
-  if (hidden <= 0) return;
+function scrollTitle(inner) {
+  clearTimeout(marqueeTimer);
+  if (still()) return;
   marqueeTimer = setTimeout(() => {
-    title.style.textOverflow = "clip";
-    text.style.display = "inline-block"; // transform só vale em caixa de bloco
-    marquee = text.animate([{ transform: "none" }, { transform: `translateX(-${hidden + 8}px)` }],
-      { duration: Math.max(1500, hidden * 18), easing: "linear", fill: "forwards" });
-  }, 900);
+    const hidden = inner.offsetWidth - $("#title").clientWidth;
+    if (hidden <= 0) return;
+    $("#title").style.textOverflow = "clip";
+    inner.animate([{ transform: "none" }, { transform: `translateX(-${hidden + 8}px)` }],
+      { duration: Math.max(1500, hidden * 14), easing: "linear", fill: "forwards" });
+  }, 1000);
+  $("#title").style.textOverflow = "";
 }
 
-function stopTitle() {
-  clearTimeout(marqueeTimer);
-  marquee?.cancel();
-  marquee = null;
-  document.querySelectorAll("#list b").forEach((b) => {
-    b.style.textOverflow = "";
-    b.firstChild.style.display = "";
-  });
+// a lista desliza para a escolhida cair na faixa: só mudam de lugar a lista e a linha que cruzou
+let place = 0;
+function slide(button) {
+  const items = [...$("#list").children];
+  const at = items.indexOf(button.parentElement);
+  items.forEach((li, i) => (li.className = i === at ? "at" : i > at ? `below${i === at + 1 ? " first" : ""}` : ""));
+  $("#list").style.transform = `translate3d(0, calc(var(--alto) - ${at} * var(--linha)), 0)`;
+  $("#place").textContent = items.length > 1 ? `${at + 1} de ${items.length}` : "";
+  const step = Math.sign(at - place);
+  place = at;
+  return step;
 }
 
 function row(key, song, label, detail, action) {
   const button = el("button", { type: "button" }, el("b", {}, el("span", {}, label)), el("small", {}, detail));
   button.dataset.key = key;
   button.dataset.song = song.id;
-  button.onfocus = () => {
-    feature(song);
-    button.scrollIntoView({ block: "nearest" });
-    showPlace(button);
-    scrollTitle(button);
-  };
-  button.onblur = stopTitle;
+  button.onfocus = () => feature(song, detail, slide(button));
   button.onclick = action;
   return el("li", {}, button);
 }
@@ -150,6 +138,7 @@ function turnOrder(step) {
   const kinds = Object.keys(ORDERS).filter((kind) => kind === "novas" || ordered(kind).length);
   order = kinds[(kinds.indexOf(order) + step + kinds.length) % kinds.length];
   document.activeElement?.blur();
+  place = 0;
   showHome();
 }
 
@@ -178,28 +167,33 @@ function showHome() {
     rows.push(row(song.id, song, shortTitle(song.title, song.channel), `${song.favorita ? "★ " : ""}${artistName(song.channel)}`, () => play(song)));
   }
   $("#list").replaceChildren(...rows);
+  $("#list").classList.add("fresh"); // lista refeita já nasce no lugar, sem deslizar
   const buttons = [...document.querySelectorAll("#list button")];
   const chosen = buttons.find((b) => b.dataset.key === held) ?? buttons[0];
-  chosen?.focus();
+  chosen?.focus({ preventScroll: true });
   chosen?.onfocus(); // sem o foco da janela o evento não dispara
-  if (!chosen) $("#place").textContent = "";
+  void $("#list").offsetHeight;
+  $("#list").classList.remove("fresh");
+  $("#place").hidden = !chosen;
   if (!rows.length) feature(null);
-  $("#queue").replaceChildren(...queue.map((entry) => {
+  $("#orders").replaceChildren(...Object.entries(ORDERS).map(([kind, label]) => el(kind === order ? "b" : "span", {}, label)));
+  $("#queue").replaceChildren(...queue.slice(0, 2).map((entry, i) => {
+    const more = i === 1 && queue.length > 2 ? ` e mais ${queue.length - 2}` : "";
     const state = computer ? STATES[entry.state] ?? entry.state : "espera o computador";
-    return el("li", {}, shortTitle(entry.title), el("small", {}, `${entry.name}, ${state}`));
+    return el("li", { className: "filling" }, progressBar(entry.state), el("span", {}, shortTitle(entry.title)), el("small", {}, state + more));
   }));
-  $("#downloading").hidden = !queue.length;
 }
 
 async function refresh() {
   let room, status;
   [songs, queue, turns, status, room] = await Promise.all([api("songs"), api("queue"), api("vez"), api("status"), api("room")]);
   computer = status.computer;
-  $("#off").hidden = computer || !!now;
+  $("#off").hidden = computer;
   if (room && !room.open && !room.off) room = await api("room", "POST");
   $("#invite").hidden = !room?.open;
   if (room?.open && $("#qr").src !== room.qr) $("#qr").src = room.qr;
   showHome();
+  if (now) showAfter();
   if (now) tell(); // se o servidor reiniciou, ele volta a saber o que toca
 }
 
@@ -212,10 +206,10 @@ function stopWaiting() {
 function countdown(seconds, then) {
   stopWaiting();
   let left = seconds;
-  $("#count").textContent = left;
+  beat($("#count"), String(left));
   waiting = setInterval(() => {
     left -= 1;
-    $("#count").textContent = left;
+    beat($("#count"), left > 0 ? String(left) : "");
     if (left <= 0) {
       stopWaiting();
       then();
@@ -224,8 +218,13 @@ function countdown(seconds, then) {
 }
 
 function start() {
-  audio.play().catch(() => ($("#paused").hidden = false)); // navegador pode exigir um OK antes do som
+  audio.play().catch(() => halt(true)); // navegador pode exigir um OK antes do som
   shadow.play().catch(() => {});
+}
+
+function halt(on) {
+  $("#paused").hidden = !on;
+  document.body.classList.toggle("halt", on);
 }
 
 const pause = () => players.forEach((player) => player.pause());
@@ -266,7 +265,7 @@ function follow() {
 
 // ---------- tom, velocidade e controle pelo celular ----------
 
-const tell = stageTeller(screen, () => now && !upcoming && { song_id: now.song.id, nome: now.name, pausado: audio.paused && !waiting, tom: wantedTone, velocidade: speed });
+const tell = stageTeller(screen, () => now && !upcoming && { song_id: now.song.id, nome: now.name, pausado: audio.paused && !waiting, tom: wantedTone, velocidade: speed, voz: voiceDots() - 1, pos: audio.currentTime });
 
 let wantedTone = 0;
 let toneTimer;
@@ -311,7 +310,7 @@ listenRemote(screen, ({ acao, valor }) => {
   if (acao === "encerrar") return upcoming ? startNext() : finish();
   if (upcoming) return;
   if (acao === "pausa") toggle();
-  if (acao === "voz") nextMode();
+  if (acao === "voz") askMode(Object.keys(MODES)[valor] ?? after(mode));
   if (acao === "tom") askTone(valor ?? 0);
   if (acao === "velocidade") setSpeed(valor ?? 100);
 });
@@ -341,8 +340,7 @@ function finish() {
 
 function closeNext() {
   clearInterval(upcoming?.timer);
-  upcoming = null;
-  $("#next").hidden = true;
+  upcoming = null; // a tela do próximo só some quando a música dele entra
 }
 
 function startNext() {
@@ -358,7 +356,7 @@ function take(entry) {
 }
 
 async function play(song, name = "") {
-  const turn = { song, name, drawn: null, filling: [] };
+  const turn = { song, name, drawn: null, rows: [] };
   now = turn;
   clearTimeout(toneTimer);
   [tone, wantedTone, speed] = [0, 0, 100];
@@ -370,28 +368,41 @@ async function play(song, name = "") {
     return say(error.message);
   }
   if (now !== turn) return; // saiu ou trocou enquanto carregava
-  if (!history.state?.stage) history.pushState({ stage: true }, "");
-  $("#home").hidden = true;
-  $("#stage").hidden = false;
-  $("#off").hidden = true;
-  $("#paused").hidden = true;
-  document.body.classList.add("playing");
-  $("#songTitle").textContent = `${name ? `${name}: ` : ""}${shortTitle(song.title, song.channel)}`;
-  $("#roll").replaceChildren();
-  $("#roll").lines = null;
-  $("#progress i").style.transform = "scaleX(0)";
-  showVoice();
-  showKeys(6000);
-  paint(song.art);
-  showNotes();
   api(`songs/${song.id}/melody`).then((melody) => {
     turn.lane = createLane($("#lane"), melody, 1); // 1: o stick não aguenta desenhar em dobro
   }).catch(() => {}); // sem melodia, só não há notas
+  paint(song.art);
   load();
+  await curtain(() => now === turn && showStage(turn));
+  if (now !== turn) return;
   const seconds = leadIn(turn.timing);
   if (seconds) countdown(seconds, start);
   else start();
   tell();
+}
+
+function showStage({ song, name }) {
+  if (!history.state?.stage) history.pushState({ stage: true }, "");
+  $("#home").hidden = true;
+  $("#next").hidden = true;
+  $("#stage").hidden = false;
+  halt(false);
+  $("#songTitle").textContent = shortTitle(song.title, song.channel);
+  $("#singer").textContent = name ? `${name} cantando` : artistName(song.channel);
+  $("#sleeve").style.backgroundImage = song.art ? `url(${JSON.stringify(song.art)})` : "";
+  $("#roll").lines = null;
+  now.drawn = null;
+  $("#progress i").style.transform = "scaleX(0)";
+  showAfter();
+  showVoice();
+  showKeys(6000);
+  showNotes();
+}
+
+// de quem é a próxima vez, no alto do palco
+function showAfter() {
+  const entry = turns.find((t) => songs.some((s) => s.id === t.song_id));
+  $("#after").replaceChildren(...(entry ? ["A seguir ", el("b", {}, entry.name)] : []));
 }
 
 function toHome() {
@@ -404,24 +415,28 @@ function toHome() {
   }
   now = null;
   shown = "";
-  $("#stage").hidden = true;
-  $("#home").hidden = false;
-  document.body.classList.remove("playing");
   tell();
-  showHome();
+  curtain(() => {
+    if (now) return; // já entrou outra
+    $("#stage").hidden = true;
+    $("#next").hidden = true;
+    $("#home").hidden = false;
+    $("#off").hidden = computer;
+    showHome();
+  });
 }
 
 const leaveStage = () => (history.state?.stage ? history.back() : toHome());
 window.onpopstate = () => now && toHome();
 
 function draw(index, nextIndex) {
-  now.filling = rollLines($("#roll"), now.timing.lines, index, nextIndex);
+  now.rows = rollLines($("#roll"), now.timing.lines, index, nextIndex);
 }
 
 function tick(stamp) {
   requestAnimationFrame(tick);
   watchFrames(stamp);
-  if (!now?.timing || !audio.src) return;
+  if (!now?.timing || !audio.src || $("#stage").hidden) return;
   follow();
   const t = audio.currentTime;
   const { line, next, count } = cue(now.timing, t);
@@ -433,12 +448,11 @@ function tick(stamp) {
     draw(line, next);
   }
   const shownCount = String(count ?? "");
-  if (!waiting && $("#count").textContent !== shownCount) $("#count").textContent = shownCount;
+  if (!waiting) beat($("#count"), shownCount);
   if (notesOn && now.lane && !lite) {
-    const accent = "hsl(43 100% 71%)";
-    now.lane(t, { sung: null, mic: false, accent });
+    now.lane(t, { sung: null, mic: false, accent: "#ffd66b" });
   }
-  for (const [span, item] of now.filling) span.style.setProperty("--p", `${fill(item, t - now.timing.offset) * 100}%`);
+  sweep(now.rows, t - now.timing.offset);
   if (now.timing.lines[next]) approach($("#roll"), next, now.timing.lines[next].start - (t - now.timing.offset));
   $("#progress i").style.transform = `scaleX(${Math.min(1, t / (audio.duration || 1))})`;
 }
@@ -446,7 +460,7 @@ function tick(stamp) {
 for (const player of players) {
   player.onended = () => player === audio && finish();
   player.onplay = () => {
-    $("#paused").hidden = true;
+    halt(false);
     if (player === audio) tell();
   };
   player.onpause = () => player === audio && now && tell();
@@ -464,7 +478,7 @@ function toggle() {
   }
   if (audio.paused) return start();
   pause();
-  $("#paused").hidden = false;
+  halt(true);
 }
 
 let notesOn = localStorage.getItem("notes") !== "0";
@@ -481,7 +495,7 @@ function toggleNotes() {
 }
 
 const voiceDots = () => Object.keys(MODES).indexOf(mode) + 1;
-const showVoice = () => ($("#voice").dataset.n = String(voiceDots()));
+const showVoice = () => ($("#voice").textContent = MODES[mode]);
 
 // a dica de controles aparece ao começar e a cada tecla, e some sozinha
 let hintTimer;
@@ -489,6 +503,13 @@ function showKeys(ms = 4000) {
   $("#keys").classList.add("on");
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => $("#keys").classList.remove("on"), ms);
+}
+
+// o celular escolhe o modo direto; a troca é sempre para o seguinte, que já está tocando mudo
+let wantedMode = null;
+function askMode(kind) {
+  wantedMode = kind;
+  if (kind !== mode) nextMode();
 }
 
 function nextMode() {
@@ -513,14 +534,18 @@ function nextMode() {
     source(shadow, after(mode));
     shadow.currentTime = audio.currentTime;
     if (!audio.paused) shadow.play().catch(() => {});
+    if (wantedMode && wantedMode !== mode) nextMode();
+    else wantedMode = null;
   }, 25);
   showVoice();
+  tell();
   say(MODES[mode], { dots: voiceDots(), ms: 1800 });
 }
 
 function jump(seconds) {
   if (waiting) return; // ainda nem começou
   for (const player of players) player.currentTime = Math.max(0, player.currentTime + seconds);
+  tell();
   say(seconds < 0 ? "Voltou 5 s" : "Avançou 5 s", { icon: seconds < 0 ? "back" : "forward", ms: 1400 });
 }
 const rewind = () => jump(-5);
@@ -529,8 +554,11 @@ const forward = () => jump(5);
 function move(step) {
   const buttons = [...document.querySelectorAll("#list button")];
   const at = buttons.indexOf(document.activeElement);
-  buttons[Math.min(buttons.length - 1, Math.max(0, at + step))]?.focus();
+  buttons[Math.min(buttons.length - 1, Math.max(0, at + step))]?.focus({ preventScroll: true });
 }
+
+$("#chosen").onclick = () => $("#list .at button")?.click();
+onresize = () => now && (now.drawn = null);
 
 const STAGE_KEYS = { Enter: toggle, " ": toggle, MediaPlayPause: toggle, ArrowLeft: rewind, MediaRewind: rewind, ArrowRight: forward, MediaFastForward: forward, MediaTrackNext: forward, ArrowUp: nextMode, ArrowDown: toggleNotes, Escape: leaveStage, Backspace: leaveStage, GoBack: leaveStage };
 const HOME_KEYS = { ArrowUp: () => move(-1), ArrowDown: () => move(1), ArrowRight: () => turnOrder(1), ArrowLeft: () => turnOrder(-1) };

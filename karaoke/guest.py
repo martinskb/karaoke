@@ -17,7 +17,7 @@ from karaoke.queue import Full
 
 # tudo que não está aqui é negado ao convidado
 GUEST_ROUTES = [
-    ("GET", r"/(celular\.(html|js|css)|icone\.svg|icone-180\.png|manifest\.webmanifest|palette\.js|title\.js|remote\.js)"),
+    ("GET", r"/(celular\.(html|js|css)|(icone|marca)\.svg|icone-180\.png|manifest\.webmanifest|palette\.js|title\.js|remote\.js|sync\.js|faixa\.(js|css))"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
     ("GET", r"/api/(search|queue|status|vez)"),
     ("GET", r"/api/songs/[\w-]{11}/art"),
@@ -34,7 +34,7 @@ EDIT_ROUTES = [
 ]
 # a TV vê, toca e pula; não mexe na biblioteca
 TV_ROUTES = [
-    ("GET", r"/(tv(-visuais)?\.(html|js|css)|sync\.js|singers\.js|toast\.(js|css)|icone\.svg|palette\.js|title\.js|lane\.js|score\.js|remote\.js)"),
+    ("GET", r"/(tv\.(html|js|css)|faixa\.(js|css)|sync\.js|singers\.js|toast\.(js|css)|(icone|marca)\.svg|palette\.js|title\.js|lane\.js|score\.js|remote\.js)"),
     ("GET", r"/fonts/[\w-]+\.woff2"),
     ("GET", r"/api/(songs|queue|status|room|vez|palco)"),
     ("GET", r"/api/songs/[\w-]{11}/(timing|melody|art|audio/(tv|apoio|guia))"),

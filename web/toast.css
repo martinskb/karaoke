@@ -1,15 +1,15 @@
-/* Aviso em pílula, igual no PC e na TV. Só anima transform e opacity: o Fire Stick não aguenta mais. */
-#toast { position: fixed; z-index: 20; top: var(--toast-top, 4.5rem); right: var(--toast-edge, 1.5rem); display: flex; align-items: center; gap: .6em;
-  max-width: min(32em, 90vw); padding: .45em 1.1em .45em .55em; border-radius: 99em; background: #0b0d12ec; box-shadow: 0 0 0 1px #ffffff1f;
-  color: #fff; font-size: var(--toast-size, 1rem); font-weight: 650; line-height: 1.25; pointer-events: none;
-  opacity: 0; visibility: hidden; transform: translateY(-.7em);
-  transition: opacity .18s ease-in, transform .18s ease-in, visibility 0s .18s; }
-#toast.show { opacity: 1; visibility: visible; transform: none; transition: opacity .24s ease-out, transform .32s cubic-bezier(.2, .8, .2, 1); }
-#toast .ico { flex: none; width: 1.7em; height: 1.7em; padding: .3em; border-radius: 50%; background: var(--accent, #ffd23f); color: #0b0d12; }
-#toast.error .ico { background: #ff6b6b; }
+/* Aviso igual nas telas: um bloco âmbar no canto. Só anima transform e opacity: o Fire Stick não aguenta mais. */
+#toast { position: fixed; z-index: 50; top: var(--toast-top, 0); right: var(--toast-edge, 0); display: flex; align-items: center; gap: .7em;
+  max-width: min(32em, 90vw); padding: .8em 1.3em .8em 1em; background: var(--ambar); color: var(--fundo);
+  font-size: var(--toast-size, 1.05rem); font-weight: 750; line-height: 1.25; pointer-events: none;
+  opacity: 0; visibility: hidden; transform: translate3d(3em, 0, 0);
+  transition: opacity .16s linear, transform .18s ease-in, visibility 0s .18s; }
+#toast.show { opacity: 1; visibility: visible; transform: none; transition: opacity .12s linear, transform .32s cubic-bezier(.22, 1, .36, 1); }
+#toast .ico { flex: none; width: 1.3em; height: 1.3em; }
+#toast.error { background: #ffb3a8; color: #4a0f0a; }
 #toast .dots { display: none; gap: .22em; }
 #toast:not([data-dots="0"]) .dots { display: flex; }
-#toast .dots i { width: .5em; height: .5em; border-radius: 50%; background: #ffffff40; }
-#toast[data-dots="1"] .dots i:nth-child(-n+1), #toast[data-dots="2"] .dots i:nth-child(-n+2), #toast[data-dots="3"] .dots i { background: var(--accent, #ffd23f); }
+#toast .dots i { width: .5em; height: .5em; background: currentColor; opacity: .28; }
+#toast[data-dots="1"] .dots i:nth-child(-n+1), #toast[data-dots="2"] .dots i:nth-child(-n+2), #toast[data-dots="3"] .dots i { opacity: 1; }
 .lite #toast, .lite #toast.show { transition: none; transform: none; }
 @media (prefers-reduced-motion: reduce) { #toast, #toast.show { transition: none; transform: none; } }

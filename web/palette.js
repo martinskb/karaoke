@@ -40,6 +40,21 @@ export function singerHues(ranked = []) {
   return chosen;
 }
 
+// Quanto a cor pode clarear e ainda deixar o branco da letra legível em cima (contraste 4,5).
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+export function brightness(h, s, l) {
+  const channel = (n) => {
+    const k = (n + h / 30) % 12;
+    return linear(l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  };
+  return 0.2126 * channel(0) + 0.7152 * channel(8) + 0.0722 * channel(4);
+}
+export function bandLight(h) {
+  let l = 54;
+  while (l > 20 && 0.92 / (brightness(h, 0.62, l / 100) + 0.05) < 4.5) l -= 1;
+  return l;
+}
+
 export function paletteFrom(url) {
   return new Promise((resolve) => {
     const image = new Image();

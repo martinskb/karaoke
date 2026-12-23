@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lá em casa</title>
-  <meta name="theme-color" content="#101614">
+  <meta name="theme-color" content="#13295c">
   <link rel="icon" href="icone.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icone-180.png">
+  <link rel="stylesheet" href="faixa.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="toast.css">
   <link rel="stylesheet" href="home.css">
@@ -15,45 +16,42 @@
 <body>
 
   <main id="library">
-    <div id="wash" aria-hidden="true"></div>
+    <header class="top">
+      <p class="brand"><img src="marca.svg" alt=""><b>Lá em casa</b></p>
+      <form id="search" role="search">
+        <input id="find" name="q" required autocomplete="off" placeholder="Procurar música" aria-label="Procurar na sua coleção; Enter procura no YouTube">
+      </form>
+      <button type="button" id="phone" popovertarget="invite" hidden>Pelo celular</button>
+    </header>
 
     <section id="now">
-      <p class="brand"><img src="icone.svg" alt="" width="32" height="32"><b>Lá em casa</b></p>
-      <div aria-live="polite"><h1 id="nowTitle">O que vamos cantar?</h1><p id="nowBy"></p></div>
+      <div id="band" aria-live="polite"><h1 id="nowTitle">O que vamos cantar?</h1><p id="nowBy"></p></div>
       <div id="acts"></div>
     </section>
 
-    <section id="side">
-      <div class="top">
-        <form id="search" role="search">
-          <input id="find" name="q" required autocomplete="off" placeholder="Procurar música" aria-label="Procurar na sua coleção; Enter procura no YouTube">
-        </form>
-        <button type="button" id="phone" class="quiet" popovertarget="invite" hidden>pelo celular</button>
-      </div>
       <div id="middle">
-        <ul id="turns" aria-label="A vez de cantar"></ul>
         <div id="orders" role="group" aria-label="Ordem da lista">
-          <button type="button" class="quiet" data-order="novas" aria-pressed="true">novas</button>
-          <button type="button" class="quiet" data-order="cantadas" aria-pressed="false">mais cantadas</button>
-          <button type="button" class="quiet" data-order="favoritas" aria-pressed="false">favoritas</button>
+          <button type="button" data-order="novas" aria-pressed="true">Mais novas</button>
+          <button type="button" data-order="cantadas" aria-pressed="false">Mais cantadas</button>
+          <button type="button" data-order="favoritas" aria-pressed="false">Favoritas</button>
         </div>
+        <ul id="turns" aria-label="A vez de cantar"></ul>
         <ul id="songs"></ul>
-        <button id="youtube" class="fill" form="search" hidden>Procurar no YouTube</button>
+        <button id="youtube" class="go" form="search" hidden>Procurar no YouTube</button>
         <div id="online" hidden>
           <div class="options">
             <fieldset class="lang">
               <legend>Idioma da letra</legend>
-              <label><input type="radio" name="language" value="pt" checked> português</label>
-              <label><input type="radio" name="language" value="en"> inglês</label>
-              <label><input type="radio" name="language" value="ja"> japonês</label>
+              <label><input type="radio" name="language" value="pt" checked> Português</label>
+              <label><input type="radio" name="language" value="en"> Inglês</label>
+              <label><input type="radio" name="language" value="ja"> Japonês</label>
             </fieldset>
-            <button type="button" id="closeSearch" class="quiet">voltar à coleção</button>
+            <button type="button" id="closeSearch">Voltar à coleção</button>
           </div>
           <div id="preview"></div>
           <ul id="results"></ul>
         </div>
       </div>
-    </section>
 
     <div id="invite" popover>
       <strong>Peça sua música pelo celular</strong>
@@ -86,16 +84,11 @@
   </dialog>
 
   <section id="stage" hidden>
-    <div id="art" data-aid="capa"></div>
-    <div id="sleeve" aria-hidden="true"></div>
     <header>
-      <p class="brand"><img src="icone.svg" alt="" width="32" height="32"><b>Lá em casa</b></p>
-      <h2 id="songTitle"></h2>
-      <div class="chrome">
-        <button id="back">Voltar</button>
-        <button id="full">Tela cheia</button>
-        <button id="openAids">Ajustes</button>
-      </div>
+      <div id="sleeve" data-aid="capa" aria-hidden="true"></div>
+      <p id="song"><b id="songTitle"></b><span id="singer"></span></p>
+      <p id="after"></p>
+      <div id="points" data-aid="nota"><output id="score"></output><small id="record"></small></div>
     </header>
     <div data-aid="ponteiro">
       <div id="meter" hidden>
@@ -104,22 +97,17 @@
       </div>
     </div>
     <div id="words">
-      <p id="count" aria-live="polite" data-aid="contagem"></p>
       <div id="roll"></div>
+      <p id="count" aria-live="polite" data-aid="contagem"></p>
     </div>
     <ol id="marks" hidden></ol>
-    <div id="status">
-      <output id="score" data-aid="nota"></output>
-    </div>
     <div data-aid="guia"><canvas id="lane" aria-hidden="true"></canvas></div>
     <footer class="chrome" id="controls">
       <div class="row">
-        <button id="play" class="solid">Tocar</button>
         <input id="seek" type="range" min="0" step="0.1" value="0" aria-label="Posição">
         <output id="time"></output>
       </div>
-      <div class="row">
-        <button id="micButton" aria-pressed="false">Ligar microfone</button>
+      <div class="row" id="micRow">
         <label id="micChoice" hidden>Microfone <select id="micSelect"></select></label>
         <label id="latencyField" hidden>Atraso (ms) <input id="latency" type="number" min="0" max="1000" step="10"></label>
         <button id="calibrate" hidden>Calibrar</button>
@@ -136,9 +124,21 @@
         <button id="mark" aria-pressed="false">Marcar</button>
         <span id="origin"></span>
       </div>
+      <div id="strip">
+        <button id="play">Tocar</button>
+        <div id="voices" role="group" aria-label="Voz">
+          <button type="button" data-voz="instrumental" aria-pressed="true">Instrumental</button>
+          <button type="button" data-voz="apoio" aria-pressed="false">Apoio</button>
+          <button type="button" data-voz="original" aria-pressed="false">Original</button>
+        </div>
+        <button id="micButton" aria-pressed="false">Ligar microfone</button>
+        <button id="openAids">Tom e ajustes</button>
+        <button id="full">Tela cheia</button>
+        <button id="back">Encerrar</button>
+      </div>
     </footer>
     <dialog id="aids">
-      <h2>Ajustes</h2>
+      <h2>Tom e ajustes</h2>
       <div class="row">
         <button type="button" data-preset="cantar">Só cantar</button>
         <button type="button" data-preset="treino">Treino</button>
@@ -150,7 +150,7 @@
       <label><input type="checkbox" data-key="nota"> Pontuação</label>
       <label><input type="checkbox" data-key="contagem"> Contagem 3, 2, 1</label>
       <label><input type="checkbox" data-key="proxima"> Próxima frase</label>
-      <label><input type="checkbox" data-key="capa"> Capa de fundo</label>
+      <label><input type="checkbox" data-key="capa"> Capa da música</label>
       <label><input type="checkbox" data-key="volumes"> Volumes</label>
       <label><input type="checkbox" data-key="sincronia"> Ajuste da letra</label>
       <label><input type="checkbox" data-key="trecho"> Repetir trecho</label>

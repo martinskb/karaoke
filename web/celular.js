@@ -1,6 +1,8 @@
 import { paletteFrom } from "./palette.js";
 import { artistName, shortTitle } from "./title.js";
 import { clampSpeed, clampTone, toneName } from "./remote.js";
+import { progressBar, repaint } from "./faixa.js";
+import { approach, cue, rollLines, sweep } from "./sync.js";
 
 const $ = (selector) => document.querySelector(selector);
 const STATES = {
@@ -142,7 +144,13 @@ $("#search [name=q]").oninput = () => {
 let live = null; // o que a tela do QR está tocando
 const touch = (acao, valor) => api("palco", "POST", { acao, valor }).then(() => setTimeout(refresh, 400));
 $("#livePause").onclick = () => touch("pausa");
-$("#liveVoice").onclick = () => touch("voz");
+for (const b of document.querySelectorAll("[data-voz]")) {
+  b.onclick = () => {
+    live.voz = Number(b.dataset.voz);
+    showLive();
+    return touch("voz", live.voz);
+  };
+}
 $("#liveEnd").onclick = () => confirm("Encerrar a música que está tocando?") && touch("encerrar");
 document.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => {
   const kind = b.dataset.step;
@@ -155,13 +163,63 @@ function showLive() {
   $("#live").hidden = !live;
   if (!live) return;
   $("#liveTitle").textContent = shortTitle(live.title);
-  $("#liveWho").textContent = live.nome ? `com ${live.nome}` : "";
+  $("#liveWho").textContent = live.nome ? `${live.nome} cantando` : "Cantando agora";
+  $("#liveArt").src = live.art || "icone.svg";
+  for (const b of document.querySelectorAll("[data-voz]")) b.setAttribute("aria-pressed", String(Number(b.dataset.voz) === live.voz));
   $("#livePause").textContent = live.pausado ? "Continuar" : "Pausar";
   $("#liveTone").textContent = toneName(live.tom).replace("Tom ", "");
   $("#liveSpeed").textContent = `${live.velocidade}%`;
 }
 
+// ---------- a frase da tela, aqui também ----------
+
+let lyric = null; // { id, timing, drawn, rows }
+let clock = { pos: 0, at: 0 }; // onde a música estava, e quando soubemos disso
+const position = () => clock.pos + (live.pausado ? 0 : ((performance.now() - clock.at) / 1000) * (live.velocidade / 100));
+
+async function follow(agora) {
+  if (!agora) {
+    lyric = null;
+    return;
+  }
+  // diferença pequena é atraso da rede: a cor não dá soquinhos por causa dela
+  if (!live || live.song_id !== agora.song_id || live.pausado !== agora.pausado || live.velocidade !== agora.velocidade || Math.abs(position() - agora.pos) > 0.35) clock = { pos: agora.pos, at: performance.now() };
+  if (lyric?.id === agora.song_id) return;
+  const mine = (lyric = { id: agora.song_id });
+  const timing = await api(`songs/${agora.song_id}/timing`).catch(() => null);
+  if (lyric !== mine) return;
+  $("#roll").toggleAttribute("data-off", !timing?.lines.length); // sem letra, só os controles
+  $("#roll").lines = null;
+  if (timing?.lines.length) lyric.timing = timing;
+}
+
+function sing() {
+  requestAnimationFrame(sing);
+  if (!live || !lyric?.timing || document.body.dataset.tab !== "fila") return;
+  const { timing } = lyric;
+  const t = position();
+  const { line, next } = cue(timing, t);
+  const key = `${line}:${next}:${innerWidth}`;
+  if (key !== lyric.drawn) {
+    lyric.drawn = key;
+    lyric.rows = rollLines($("#roll"), timing.lines, line, next);
+  }
+  sweep(lyric.rows, t - timing.offset);
+  if (timing.lines[next]) approach($("#roll"), next, timing.lines[next].start - (t - timing.offset));
+}
+sing();
+
+// a sua vez, na faixa âmbar do começo
+function showMine(turns) {
+  const before = turns.findIndex((t) => t.mine);
+  $("#mine").hidden = before < 0;
+  if (before < 0) return;
+  $("#mineWhen").textContent = before === 0 ? "Você é a próxima voz" : before === 1 ? "Falta 1 antes de você" : `Faltam ${before} antes de você`;
+  $("#mineTitle").textContent = shortTitle(turns[before].title, turns[before].channel);
+}
+
 function showTurns(turns) {
+  showMine(turns);
   $("#turns").replaceChildren(...turns.map((entry) => {
     const row = el("li", {}, cover(entry), el("span", {}, el("b", {}, entry.mine ? "Você" : entry.name), el("small", {}, shortTitle(entry.title, entry.channel))));
     if (entry.mine) {
@@ -179,11 +237,8 @@ let painted;
 async function paint(art) {
   if (art === painted) return;
   painted = art;
-  $("#art").style.backgroundImage = art ? `url(${JSON.stringify(art)})` : "";
   const found = art && (await paletteFrom(art));
-  if (art !== painted || !found) return;
-  document.documentElement.style.setProperty("--accent", found.accent);
-  document.documentElement.style.setProperty("--hue", found.accent.match(/\d+/)[0]);
+  if (art === painted) repaint(found);
 }
 
 // abas: pedir, fila e letras
@@ -203,8 +258,7 @@ function listFixable() {
   $("#fixable").replaceChildren(...shownSongs.map(({ id, title, art }) => {
     const open = el("button", { type: "button", className: "quiet" }, "Corrigir");
     open.onclick = async () => {
-      const found = art && (await paletteFrom(art)); // as bolinhas dos cantores nas cores da capa
-      found?.hues?.forEach((h, i) => document.documentElement.style.setProperty(`--sh${i}`, h));
+      await paint(art); // as bolinhas dos cantores nas cores da capa
       await (await import("./editor.js")).editLyrics({ id, title, api }).catch((e) => say(e.message, true));
     };
     return el("li", {}, el("span", {}, el("b", {}, shortTitle(title))), open);
@@ -224,7 +278,8 @@ async function refresh() {
   const [queue, turns, { computer, agora }, list] = await Promise.all([api("queue"), api("vez"), api("status"), api("editaveis")]);
   showSongs(list);
   $("#off").hidden = computer;
-  const next = JSON.stringify([queue, turns, agora, computer]);
+  follow(agora);
+  const next = JSON.stringify([queue, turns, { ...agora, pos: 0 }, computer]);
   if (next === shown) return;
   shown = next;
   live = agora ?? null;
@@ -234,10 +289,10 @@ async function refresh() {
   $("#queue").replaceChildren(...queue.map((entry) => {
     const who = entry.mine ? "você" : entry.name;
     const text = !computer && !DONE.includes(entry.state) ? "espera o computador ligar" : STATES[entry.state] ?? entry.state;
-    const kind = entry.state === "pronta" ? "done" : ["erro", "sem_letra"].includes(entry.state) ? "bad" : "";
-    const row = el("li", {},
+    const kind = ["erro", "sem_letra"].includes(entry.state) ? "bad" : "";
+    const row = el("li", { className: "filling" }, progressBar(entry.state),
       el("img", { className: "cover", alt: "", src: entry.art || "icone.svg" }),
-      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who} · `, el("span", { className: `chip ${kind}` }, text))));
+      el("span", {}, el("b", {}, shortTitle(entry.title)), el("small", {}, `${who}, `, el("span", { className: kind }, text))));
     if (entry.mine) {
       const out = el("button", { type: "button", className: "quiet" }, "Tirar");
       out.onclick = () => api(`queue/${entry.item}`, "DELETE").then(refresh);
