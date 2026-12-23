@@ -238,6 +238,13 @@ def apply_heard(lines: list, found: dict) -> list:
                      for k, (text, word) in enumerate(zip(texts, words))]
             line = line | {"start": words[0]["start"], "end": words[-1]["end"], "words": words}
         result.append(stamp(line))  # reconhecida ou não, já foi ouvida: não volta para a fila
+    for k, (line, after) in enumerate(zip(result, result[1:])):
+        # a tela troca de frase quando a próxima começa: a cor da última palavra tem de terminar até lá
+        if line["words"] and line["words"][-1]["start"] < after["start"] < line["end"]:
+            last = line["words"][-1] | {"end": after["start"]}
+            result[k] = line | {"end": after["start"], "words": [*line["words"][:-1], last]}
+            if "ouvida" in line:
+                result[k] = stamp(result[k])  # a marca guarda os tempos
     return result
 
 

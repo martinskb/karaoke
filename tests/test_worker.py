@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -86,6 +87,24 @@ def test_edit_is_heard_without_losing_what_changed_meanwhile(env):
     assert worker.work_once(client, local, jobs) is False and client.get(url + "/ouvindo").json() == {"ouvindo": False}
     # salvar sem mudar nada não chama o computador; desfazer não ouve de novo
     assert client.put(url, json=remote.read_timing(ID)).json() == {"ouvindo": False}
+
+
+def test_computer_keeps_signalling_while_it_listens_to_a_ready_song(env):
+    client, remote, local, dispatch, jobs, mp = env
+    worker.work_once(client, local, jobs)
+    mp.setattr(worker, "BEAT", 0.02)
+    now = dispatch.clock()
+    ages = []
+
+    def run(cmd, **kwargs):
+        dispatch.clock = lambda: now + 80  # passou mais que os 30 s que valem como "ligado"
+        time.sleep(0.2)
+        ages.append((dispatch.listening(ID), dispatch.busy(ID), remote.get(ID)["state"]))
+        (local.dir(ID) / "ouvido.json").write_text("{}")
+
+    jobs.run = run
+    assert worker.work_once(client, local, jobs) is True
+    assert ages[0] == (True, True, "pronta")
 
 
 def test_interrupted_upload_resumes_without_resending(env):

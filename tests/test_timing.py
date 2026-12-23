@@ -199,3 +199,14 @@ def test_heard_times_only_enter_when_they_make_sense():
         kept = timing.apply_heard([line], {key: bad})[0]
         assert kept["words"] == [] and not timing.unheard({"lines": [kept]})  # fica como estava e não volta para a fila
     assert timing.apply_heard([line], {"outra": good}) == [line]
+
+
+def test_heard_line_ends_where_the_next_begins():
+    def line(text, start, end):
+        return {"text": text, "start": start, "end": end, "words": [{"text": text, "start": start, "end": end}]}
+    first, second = line("jornada", 1.0, 2.0), line("emoções", 2.0, 3.0)
+    found = {timing.heard_key(first): [{"start": 1.0, "end": 2.2, "probability": 0.9}],
+             timing.heard_key(second): [{"start": 2.0, "end": 3.0, "probability": 0.9}]}
+    a, b = timing.apply_heard([first, second], found)
+    assert a["end"] == a["words"][-1]["end"] == b["start"] == 2.0
+    assert not timing.unheard({"lines": [a, b]})  # senão o computador ouviria de novo e perderia o resultado

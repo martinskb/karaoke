@@ -4,7 +4,7 @@ import os
 import threading
 import time
 
-from karaoke.bridge import FILES, sha256
+from karaoke.bridge import DONE, FILES, sha256
 
 log = logging.getLogger(__name__)
 BEAT = 5  # s
@@ -51,8 +51,8 @@ def work_once(client, library, jobs) -> bool:
         while not stop.wait(BEAT):
             try:
                 state = library.get(id)["state"]
-                if state not in ("pronta", "sem_letra", "erro"):
-                    client.post(f"{base}/vivo", json={"state": state})
+                # música pronta também dá sinal (está ouvindo a voz, ou enviando): calado, a ponte o daria por desligado
+                client.post(f"{base}/vivo", json={"state": "alinhando" if state in DONE else state})
             except Exception as error:  # sem rede por um instante
                 log.warning("sinal de vida falhou: %s", error)
 
