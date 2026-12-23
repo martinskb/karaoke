@@ -144,6 +144,8 @@ class Dispatch:
                     os.replace(staging / name, self.library.dir(id) / name)
             if self._playable(id) and fields["state"] != "pronta":  # refazer falhou: segue tocando
                 fields = {"art": fields["art"] or self.library.get(id).get("art")}
+            if had:  # a referência pode ter sido trocada aqui enquanto o computador trabalhava
+                fields = {k: v for k, v in fields.items() if k != "lyrics"}
             self.library.update(id, **fields)  # por último: só agora aparece pronta
             self.library.recover(id)
             if had and (staging / "ouvido.json").exists():

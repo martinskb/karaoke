@@ -7,12 +7,14 @@ import hmac
 import json
 import re
 
+import httpx
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
+from karaoke import lyrics
 from karaoke.lyrics import parse_lrc
-from karaoke.timing import heard_key, holes, squashed, stamp, tidy, voiced_from_melody
+from karaoke.timing import anchor_shift, heard_key, holes, shifted, squashed, stamp, tidy, voiced_from_melody
 
 GUIDE = """Corrige as letras do karaokê da casa: uso doméstico, em família, sem venda nem publicação.
 As letras já estão guardadas aqui, transcritas de ouvido por um programa que erra palavras. O trabalho é consertar esses erros pontuais.
@@ -30,7 +32,8 @@ Como corrigir:
 3. ler_apoio: a letra de referência, numerada, com tempos e onde a voz canta de verdade. Você não ouve o áudio: use isto, não chute.
 4. Conserte só o que está errado, com a menor ferramenta que resolve:
    - palavra errada: trocar_palavras, só com a palavra errada e a certa;
-   - linha inteira errada e a referência tem a certa: usar_referencia copia pelo número, sem você escrever a letra;
+   - linhas inteiras erradas: usar_referencia copia da referência pelo número, sem você escrever a letra. Com ref_ate vale até a música toda;
+   - sem referência, ou com a de outra versão: buscar_referencia traz uma do banco de letras do karaokê. Não copie de sites;
    - juntar, dividir, apagar ou mudar o tempo de linhas: corrigir_linhas.
    Toda ferramenta que grava pede a versão da última leitura e devolve a nova.
 5. Leia de novo e veja se os avisos sumiram. Se piorou, use desfazer.
@@ -116,9 +119,9 @@ def reworded(line: dict, text: str, voiced: list) -> dict:
 
 def reference(meta: dict) -> list:
     """A letra de referência guardada com a música: [(início ou None, texto)]."""
-    lyrics = meta.get("lyrics") or {}
-    timed = [(line["start"], line["text"]) for line in parse_lrc(lyrics.get("synced") or "") if line["text"].strip()]
-    return timed or [(None, t.strip()) for t in (lyrics.get("plain") or "").splitlines() if t.strip()]
+    stored = meta.get("lyrics") or {}
+    timed = [(line["start"], line["text"]) for line in parse_lrc(stored.get("synced") or "")]
+    return timed or [(None, t.strip()) for t in (stored.get("plain") or "").splitlines() if t.strip()]
 
 
 def warnings(lines: list, voiced: list) -> list:
@@ -255,15 +258,45 @@ def build(library, jobs) -> MCPServer:
         return change(id, versao, edit)
 
     @mcp.tool()
-    def usar_referencia(id: str, versao: str, de: int, ate: int, ref_de: int) -> str:
-        """Troca o texto das linhas de..ate pelo da letra de referência, a partir da linha ref_de dela (números de ler_apoio), uma para uma.
-        Tempo e cantores ficam. Se as linhas não batem uma a uma, junte ou divida antes com corrigir_linhas."""
+    def buscar_referencia(id: str, busca: str = "") -> str:
+        """Procura a letra de referência no banco de letras que o karaokê usa (LRCLIB) e a guarda na música, sem mexer na letra cantada.
+        Use quando ler_apoio diz que não há referência, ou quando ela é de outra versão. busca: 'artista música'; vazio usa o título."""
+        meta = song(id)
+        try:
+            found = lyrics.search_lyrics(busca.strip() or lyrics.search_query(meta["title"], meta["channel"]))
+        except httpx.HTTPError:
+            raise ToolError("o banco de letras não respondeu; tente de novo daqui a pouco") from None
+        best = (lyrics.close_matches(found, meta["duration"]) or [None])[0]
+        if not best:
+            raise ToolError(f"nenhuma com tempos e duração perto de {meta['duration']:.0f} s; tente busca='artista música', sem o resto do título")
+        library.update(id, lyrics=best)
+        return f"guardei {best['name']} ({best['duration']:.0f} s), {len(reference(song(id)))} linhas; veja em ler_apoio"
+
+    @mcp.tool()
+    def usar_referencia(id: str, versao: str, de: int, ate: int, ref_de: int, ref_ate: int | None = None) -> str:
+        """Copia a letra de referência para o lugar das linhas de..ate, pelos números de ler_apoio, sem você escrever a letra.
+        Sem ref_ate: uma para uma a partir de ref_de; só o texto muda, tempo e cantores ficam.
+        Com ref_ate: troca o trecho inteiro por ref_de..ref_ate, mesmo com outra quantidade de linhas; o tempo vem da referência
+        (já acertado com a gravação) e o cantor vem da linha que estava naquele momento. Serve para a música toda."""
         def edit(lines, meta):
             span(lines, de, ate)
             known, voiced = reference(meta), melody(id)
-            if not 1 <= ref_de <= len(known) - (ate - de):
-                raise ToolError(f"a referência tem {len(known)} linhas; não dá para copiar {ate - de + 1} a partir da {ref_de}")
-            return [reworded(line, known[ref_de - 1 + n - de][1], voiced) if de <= n <= ate else line for n, line in enumerate(lines, 1)]
+            last = ref_de + ate - de if ref_ate is None else ref_ate
+            if not 1 <= ref_de <= last <= len(known):
+                raise ToolError(f"a referência vai de 1 a {len(known)}; {ref_de} a {last} não existe")
+            if ref_ate is None:
+                return [reworded(line, known[ref_de - 1 + n - de][1], voiced) if de <= n <= ate else line for n, line in enumerate(lines, 1)]
+            timed = parse_lrc((meta.get("lyrics") or {}).get("synced") or "")
+            if not timed:
+                raise ToolError("esta referência não tem tempos: só dá uma para uma, sem ref_ate")
+            old, shift = lines[de - 1:ate], anchor_shift(lines, timed, limit=meta["duration"]) or 0.0
+            new = []
+            for line in shifted(timed[ref_de - 1:last], shift):
+                start = max(line["start"], 0.0)
+                near = max(old, key=lambda o: (min(o["end"], line["end"]) - max(o["start"], start), -abs(o["start"] - start)))
+                fitted = fit(line | {"start": start, "end": min(max(line["end"], start + 0.3), meta["duration"])}, voiced)
+                new.append(fitted | {"end": fitted["words"][-1]["end"], "singers": list(near.get("singers") or [])})
+            return lines[:de - 1] + new + lines[ate:]
         return change(id, versao, edit)
 
     @mcp.tool()

@@ -134,7 +134,7 @@ def test_copies_from_the_reference_by_number(env):
     _, call, lib, _ = env
     assert not call("usar_referencia", id=ID, versao=seen(call), de=1, ate=1, ref_de=1)[0]
     assert texts(lib) == ["oi gente", "vamos cantar", "tchau"]
-    assert "1 linhas" in call("usar_referencia", id=ID, versao=seen(call), de=1, ate=2, ref_de=1)[1]
+    assert "vai de 1 a 1" in call("usar_referencia", id=ID, versao=seen(call), de=1, ate=2, ref_de=1)[1]
 
 
 def test_corrections_in_a_row_are_heard_once_and_marked_times_are_kept(env):
@@ -162,3 +162,23 @@ def test_the_guide_reaches_the_client(env):
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}})
     assert "Como corrigir" in json.dumps(hello.json(), ensure_ascii=False)
+
+
+def test_finds_a_reference_and_copies_a_stretch_with_another_number_of_lines(env, monkeypatch):
+    _, call, lib, _ = env
+    asked = []
+    synced = "[00:09.00] oi gente boa\n[00:13.00] vamos cantar\n[00:15.00] todo mundo\n[00:19.00] tchau tchau"
+    found = [{"synced": synced, "plain": "", "name": "Outra", "duration": 90}, {"synced": synced, "plain": "", "name": "Banda - Sol", "duration": 61}]
+    monkeypatch.setattr("karaoke.lyrics.search_lyrics", lambda q: asked.append(q) or found)
+    lib.write_timing(ID, {"source": "ouvida", "offset": 0.0, "lines": [
+        line("oi jente boa", 10, 12, [1]), line("vamos cantar", 14, 18, [0]), line("tchau tchau", 20, 21)]})
+    before = texts(lib)
+    assert "Banda - Sol" in call("buscar_referencia", id=ID, busca="banda sol")[1] and asked == ["banda sol"] and texts(lib) == before
+    assert "3 | 15.00 | todo mundo" in call("ler_apoio", id=ID)[1]
+    assert not call("usar_referencia", id=ID, versao=seen(call), de=1, ate=2, ref_de=1, ref_ate=3)[0]
+    lines = lib.read_timing(ID)["lines"]
+    assert [x["text"] for x in lines] == ["oi gente boa", "vamos cantar", "todo mundo", "tchau tchau"]
+    assert [x["start"] for x in lines] == [10, 14, 16, 20]  # a referência estava 1 s adiantada
+    assert [x["singers"] for x in lines] == [[1], [0], [0], []]
+    found.pop()
+    assert "nenhuma" in call("buscar_referencia", id=ID)[1]
