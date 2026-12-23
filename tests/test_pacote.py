@@ -1,3 +1,4 @@
+import json
 import base64
 import io
 import os
@@ -32,3 +33,15 @@ def test_one_file_carries_the_code_and_the_house_key(tmp_path):
     assert {"karaoke/app.py", "web/index.html", "ponte/requirements.txt"} <= set(names)
     assert not any("pycache" in n or "chave" in n for n in names)
     assert make(tmp_path, "10.0.0.5") and key == (tmp_path / "data-computador" / "chave").read_text()
+
+
+def test_only_the_lyrics_door_goes_to_the_internet(tmp_path):
+    for name in ("karaoke", "web", "ponte"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "ponte" / "requirements.txt").write_text("x")
+    make = runpy.run_path(str(ROOT / "ponte" / "pacote.py"))["make"]
+    assert "internet" not in yaml.safe_load(make(tmp_path, "10.0.0.5").read_text())["services"]
+    stack = yaml.safe_load(make(tmp_path, "10.0.0.5", internet=True).read_text())
+    [site] = json.loads(stack["configs"]["serve"]["content"])["Web"].values()
+    assert site["Handlers"] == {"/mcp": {"Proxy": "http://karaoke:8420/mcp"}}
+    assert set(stack["volumes"]) == {"dados", "tailscale"} and "ports" not in stack["services"]["internet"]

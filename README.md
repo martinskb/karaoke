@@ -176,7 +176,9 @@ claude mcp add --scope user --transport http karaoke http://192.168.1.10:8420/mc
 ```
 
 Em outro programa, use o mesmo endereço e o cabeçalho `Authorization: Bearer <chave>`. Fora de casa, troque o
-IP pelo do servidor no Tailscale. Depois é só pedir: "corrige os tempos de Sugar", "o Leo canta os versos e a Ana o refrão".
+IP pelo do servidor no Tailscale. Para o Claude do celular e do site, que só alcança endereço público, gere a pilha com
+`--internet`: ela cria um aparelho `karaoke` no seu Tailscale e abre só o `/mcp` pelo Funnel (o link de aprovação sai nos
+logs do contêiner `internet`). Depois é só pedir: "corrige os tempos de Sugar", "o Leo canta os versos e a Ana o refrão".
 
 ## Segurança
 

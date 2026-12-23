@@ -1,6 +1,7 @@
 """Gera dist/pilha.yml: um arquivo só, com o código da ponte e a chave, para o Portainer.
 
-Uso: uv run python ponte/pacote.py IP-DO-SERVIDOR
+Uso: uv run python ponte/pacote.py IP-DO-SERVIDOR [--internet]
+--internet: abre só o /mcp (correção de letras) num endereço https://karaoke.<sua rede>.ts.net, pelo Tailscale Funnel.
 """
 
 import base64
@@ -33,7 +34,33 @@ VOLUME /dados
 ENV PYTHONPATH=/deps PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1"""
 
 
-def make(root: Path, ip: str) -> Path:
+# Aparelho próprio no Tailscale. Sem chave aqui: na primeira vez, o registro (logs) dele mostra um link para aprovar.
+# Só /mcp existe nesse endereço; as telas e as músicas não.
+INTERNET = """  internet:
+    image: tailscale/tailscale:v1.106.6
+    restart: unless-stopped
+    hostname: karaoke
+    environment:
+      TS_HOSTNAME: karaoke
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    configs:
+      - source: serve
+        target: /config/serve.json
+    volumes: ["tailscale:/var/lib/tailscale"]
+    depends_on: [karaoke]
+    mem_limit: 128m
+configs:
+  serve:
+    content: |
+      {"TCP": {"443": {"HTTPS": true}},
+       "Web": {"$${TS_CERT_DOMAIN}:443": {"Handlers": {"/mcp": {"Proxy": "http://karaoke:%d/mcp"}}}},
+       "AllowFunnel": {"$${TS_CERT_DOMAIN}:443": true}}
+""" % PORT
+
+
+def make(root: Path, ip: str, internet: bool = False) -> Path:
     key_file = root / "data-computador" / "chave"
     if not key_file.exists():
         key_file.parent.mkdir(parents=True, exist_ok=True)
@@ -62,8 +89,9 @@ services:
     ports: ["{PORT}:{PORT}"]
     volumes: ["dados:/dados"]
     mem_limit: 300m
-volumes:
+{INTERNET if internet else ""}volumes:
   dados: {{}}
+{"  tailscale: {}" if internet else ""}
 """)
     return path
 
@@ -75,6 +103,7 @@ def _secret(path: Path, text: str):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("uso: uv run python ponte/pacote.py IP-DO-SERVIDOR")
-    print(make(ROOT, sys.argv[1]))
+    args = [a for a in sys.argv[1:] if a != "--internet"]
+    if len(args) != 1:
+        sys.exit("uso: uv run python ponte/pacote.py IP-DO-SERVIDOR [--internet]")
+    print(make(ROOT, args[0], "--internet" in sys.argv))
