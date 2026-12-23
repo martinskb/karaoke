@@ -14,6 +14,7 @@ from karaoke.timing import heard_key
 RATE = 16000
 HOP = 320  # 20 ms
 HOT, COOL = 70, 66  # °C: este notebook já desligou sozinho com a placa trabalhando sem parar perto dos 90
+BREATH = 0.06  # s
 BITE = 1  # frases entre uma olhada e outra na temperatura: em 2 s de trabalho ela sobe uns 14 °C
 
 
@@ -85,6 +86,18 @@ def held(word: dict, change) -> list | None:
     return [round(float(v), 3) for v in np.interp(np.linspace(0, len(part), n + 1)[1:-1], np.arange(len(at)), at)]
 
 
+def spread_load(model, sleep=time.sleep):
+    """Um respiro depois de cada camada: o pico de meio segundo é que esquenta (59 -> 83 °C), não o total."""
+    import torch
+
+    def breathe(*_):
+        torch.cuda.synchronize()  # sem isso o trabalho só se acumula na fila da placa
+        sleep(BREATH)
+
+    for block in [*model.encoder.blocks, *model.decoder.blocks]:
+        block.register_forward_hook(breathe)
+
+
 def align(model, audio, spans: list, language: str) -> list:
     """Um segmento por trecho (None onde não deu). Tudo junto é mais rápido; se a biblioteca se perde, um de cada vez."""
     try:
@@ -129,6 +142,8 @@ def main(song: Path, language: str):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     with torch.device(device):
         model = stable_whisper.load_model("large-v3-turbo", device=device, cpu_preload=False)
+    if device == "cuda":
+        spread_load(model)
     audio, _ = librosa.load(song / "lead.flac", sr=RATE, mono=True)
     (song / "ouvido.json").write_text(json.dumps(listen(model, audio, timing, language)))
 

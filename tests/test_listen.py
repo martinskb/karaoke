@@ -2,7 +2,7 @@ import pytest
 
 pytest.importorskip("librosa")
 
-from karaoke.gpu.listen import COOL, HOT, rest, windows  # noqa: E402
+from karaoke.gpu.listen import COOL, HOT, rest, spread_load, windows  # noqa: E402
 
 
 def test_windows_follow_the_order_and_never_overlap():
@@ -20,3 +20,17 @@ def test_a_hot_card_rests_until_it_cools():
     assert len(naps) == 2
     rest(lambda: HOT + 20, naps.append)  # não esfria nunca: não fica preso
     assert len(naps) == 12
+
+
+def test_every_layer_takes_a_breath(monkeypatch):
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    model, naps = torch.nn.Module(), []
+    for part in ("encoder", "decoder"):
+        side = torch.nn.Module()
+        side.blocks = torch.nn.ModuleList([torch.nn.Identity(), torch.nn.Identity()])
+        setattr(model, part, side)
+    spread_load(model, naps.append)
+    for block in [*model.encoder.blocks, *model.decoder.blocks]:
+        assert block(torch.ones(1)).item() == 1  # não muda o resultado
+    assert len(naps) == 4
