@@ -90,7 +90,7 @@ def add_routes(app: FastAPI, library, turns: Queue):
         before, stage.seen = stage.now, stage.clock()
         stage.told = stage.seen
         song = library.get(new.song_id) if new.song_id else None
-        stage.now = song and new.model_dump() | {"title": song["title"], "art": song.get("art")}
+        stage.now = song and new.model_dump() | {"title": song["title"], "art": song.get("art"), "cores": song.get("cores")}
         if song and (before or {}).get("song_id") != new.song_id:
             library.played(new.song_id)
 
@@ -100,7 +100,7 @@ def add_routes(app: FastAPI, library, turns: Queue):
         for entry in turns.view(request.state.owner, request.state.screen):
             if ready(entry["song_id"]):
                 song = library.get(entry["song_id"])
-                entries.append(entry | {k: song.get(k) for k in ("title", "channel", "art")})
+                entries.append(entry | {k: song.get(k) for k in ("title", "channel", "art", "cores")})
         return entries
 
     @app.post("/api/vez")

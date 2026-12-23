@@ -163,6 +163,21 @@ No editor da letra (**corrigir letra**), cada frase tem seis bolinhas de cor em 
 frase com a cor de quem a canta; duas ou mais misturam as cores num degradê, para quem canta junto.
 Sem nenhuma bolinha, a frase fica com a cor padrão. Aparece no PC e na TV.
 
+## Corrigir com uma IA (MCP)
+
+O servidor (a ponte) tem um MCP em `/mcp`: uma IA lê a letra de cada música como texto, compara com a letra de
+referência e com os trechos em que a voz canta, e corrige texto, tempos, quem canta cada parte e as cores.
+Ela não apaga músicas nem mexe no áudio, e **desfazer** volta à versão anterior.
+
+Para ligar no Claude Code, na pasta do projeto (a chave do MCP só abre o MCP; ela sai da chave da casa):
+
+```bash
+claude mcp add --scope user --transport http karaoke http://192.168.1.10:8420/mcp --header "Authorization: Bearer $(uv run python -m karaoke --mcp)"
+```
+
+Em outro programa, use o mesmo endereço e o cabeçalho `Authorization: Bearer <chave>`. Fora de casa, troque o
+IP pelo do servidor no Tailscale. Depois é só pedir: "corrige os tempos de Sugar", "o Leo canta os versos e a Ana o refrão".
+
 ## Segurança
 
 Feito para rede de casa, em HTTP sem criptografia: não exponha à internet. Convidado do QR busca,

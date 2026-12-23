@@ -70,7 +70,13 @@ class Timing(BaseModel):
 
 
 def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret: str | None = None) -> FastAPI:
-    app = FastAPI()
+    tools = None
+    if key:  # só na ponte, onde a biblioteca mora
+        from karaoke import songs_mcp
+
+        tools = songs_mcp.build(library, jobs)
+        inner = songs_mcp.http_app(tools)
+    app = FastAPI(lifespan=(lambda app: tools.session_manager.run()) if tools else None)
     invite = guest.Invite()
     tv_secret = key or tv_secret  # na ponte, a chave da TV sai da chave da casa
     guest.add_gate(app, library, lan, invite, key, tv_secret)
@@ -87,6 +93,8 @@ def create_app(library, jobs, queue, lan=None, key: str | None = None, tv_secret
 
     hosts = ["127.0.0.1", "localhost", *([lan["ip"]] if lan else [])]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+    if tools:
+        app.add_middleware(songs_mcp.Door, inner=inner, token=songs_mcp.mcp_key(key))
 
     def song(id: str) -> dict:
         try:

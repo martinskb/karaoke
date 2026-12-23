@@ -74,7 +74,7 @@ let turns = []; // a vez de cada um, pedida no celular
 let order = "novas";
 let chosen = null; // id da música em destaque
 let shownNow = "";
-let shownArt = "";
+let shownLook = "";
 
 const statusOf = (song) => (song.error ? `Erro: ${song.error}` : STATES[song.state]);
 const picked = () => songs.find((s) => s.id === chosen);
@@ -148,11 +148,12 @@ function showNow() {
 // a capa da música em destaque pinta a tela, como no player
 async function paint(song) {
   const art = song ? song.art || ytThumb(song.id) : "";
-  if (art === shownArt) return;
-  shownArt = art;
+  const look = `${art} ${song?.cores}`;
+  if (look === shownLook) return;
+  shownLook = look;
   swapCover($("#cover"), art || "icone.svg");
-  const found = art && (await paletteFrom(art));
-  if (art === shownArt) repaint(found);
+  const found = await paletteFrom(art, song?.cores);
+  if (look === shownLook) repaint(found);
 }
 
 function actionsFor(song) {
@@ -416,7 +417,7 @@ async function sing(song, entry) {
   last = -1;
   select(song.id); // a cor da tela passa a ser a desta música
   const art = song.art || ytThumb(song.id);
-  paletteFrom(art).then(() => songId === song.id && poster($("#poster"), art)); // depois da cor trocada
+  paletteFrom(art, song.cores).then(() => songId === song.id && poster($("#poster"), art)); // depois da cor trocada
   api(`songs/${song.id}/notas`).catch(() => []).then(([best]) => songId === song.id && ($("#record").textContent = best ? `Recorde: ${best.nota}, de ${best.nome}` : ""));
   resetScore();
   setLoop(null);

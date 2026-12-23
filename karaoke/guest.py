@@ -194,7 +194,7 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
     @app.get("/api/editaveis")
     def editable(request: Request):
         # só o que a lista mostra: o resto da ficha da música não é para convidado
-        return [{k: s.get(k) for k in ("id", "title", "channel", "art")} for s in library.list() if s["state"] == "pronta"]
+        return [{k: s.get(k) for k in ("id", "title", "channel", "art", "cores")} for s in library.list() if s["state"] == "pronta"]
 
     @app.delete("/api/room")
     def close_room(request: Request):
@@ -212,7 +212,7 @@ def add_routes(app: FastAPI, library, jobs, queue, lan, invite: Invite, tv_secre
         entries = []
         for entry in queue.view(request.state.owner, request.state.screen):
             if song := library.get(entry["song_id"]):
-                entries.append(entry | {k: song.get(k) for k in ("title", "state", "art")})
+                entries.append(entry | {k: song.get(k) for k in ("title", "state", "art", "cores")})
         return entries
 
     @app.post("/api/queue")

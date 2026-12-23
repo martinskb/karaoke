@@ -1,0 +1,136 @@
+import json
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+
+from karaoke.app import create_app
+from karaoke.bridge import Dispatch
+from karaoke.library import Library
+from karaoke.queue import Queue
+from karaoke.songs_mcp import mcp_key
+
+ID, KEY = "abcdefghijk", "chave-longa"
+
+
+def line(text, start, end, singers=()):
+    words = text.split()
+    step = (end - start) / len(words)
+    return {"text": text, "start": start, "end": end, "singers": list(singers), "words": [
+        {"text": (" " if i else "") + w, "start": start + i * step, "end": start + (i + 1) * step, "probability": 0.9} for i, w in enumerate(words)]}
+
+
+@pytest.fixture
+def env(tmp_path):
+    lib = Library(tmp_path / "songs")
+    lib.create({"id": ID, "title": "Sol", "channel": "Banda", "duration": 60, "language": "pt", "state": "pronta", "error": None, "art": "a",
+                "lyrics": {"synced": "[00:10.00] oi gente", "plain": "oi gente", "name": "Sol"}})
+    lib.write_timing(ID, {"source": "palavra", "offset": 0.0, "lines": [line("oi jente", 10, 12), line("vamos cantar", 14, 16), line("tchau", 20, 21)]})
+    jobs = Dispatch(lib)
+    app = create_app(lib, jobs, Queue(tmp_path / "q.json"), lan={"ip": "10.0.0.5", "port": 8420}, key=KEY)
+    # o endereço do Tailscale não é o da casa: só /mcp responde por ele
+    with TestClient(app, base_url="http://100.64.0.9:8420") as client:
+        def call(name, **arguments):
+            answer = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
+                                 headers={"Authorization": f"Bearer {mcp_key(KEY)}", "Accept": "application/json, text/event-stream"})
+            result = answer.json()["result"]
+            return result.get("isError", False), result["content"][0]["text"]
+        yield client, call, lib, jobs
+
+
+def seen(call):
+    return re.search(r"versão: (\w+)", call("ler_musica", id=ID)[1])[1]
+
+
+def texts(lib):
+    return [item["text"] for item in lib.read_timing(ID)["lines"]]
+
+
+def test_only_its_own_key_opens_it_and_it_opens_nothing_else(env):
+    client, *_ = env
+    for given in ({}, {"Authorization": f"Bearer {KEY}"}, {"Authorization": "Bearer x"}):
+        assert client.post("/mcp", json={}, headers=given).status_code == 401
+    assert client.get("/api/songs", headers={"Host": "10.0.0.5", "Authorization": f"Bearer {mcp_key(KEY)}"}).status_code == 403
+
+
+def test_reads_song_reference_and_list(env):
+    _, call, *_ = env
+    assert "abcdefghijk | Sol | Banda | 3 linhas" in call("listar_musicas", busca="sol")[1]
+    assert call("listar_musicas", busca="zzz")[1] == "nenhuma música"
+    text = call("ler_musica", id=ID)[1]
+    assert "1 | 10.00-12.00 | - | oi jente" in text
+    assert "<11.00>jente" in call("ler_musica", id=ID, palavras=True)[1]
+    assert "10.00 | oi gente" in call("ler_apoio", id=ID)[1]
+
+
+def test_fixing_text_keeps_the_rhythm_and_undo_brings_it_back(env):
+    _, call, lib, _ = env
+    bad, text = call("corrigir_linhas", id=ID, versao=seen(call), de=1, ate=1, linhas=["10.00-12.00 | 1+2 | oi gente"])
+    first = lib.read_timing(ID)["lines"][0]
+    assert not bad and first["text"] == "oi gente" and first["singers"] == [0, 1] and first["words"][1]["start"] == 11
+    assert "1 | 10.00-12.00 | 1+2 | oi gente" in text
+    assert not call("desfazer", id=ID)[0] and texts(lib)[0] == "oi jente"
+
+
+def test_splits_inserts_and_deletes_lines(env):
+    _, call, lib, _ = env
+    call("corrigir_linhas", id=ID, versao=seen(call), de=2, ate=2, linhas=["14-15 | - | vamos", "15-16 | 2 | <15.0>cantar <15.8>já"])
+    assert texts(lib) == ["oi jente", "vamos", "cantar já", "tchau"] and lib.read_timing(ID)["lines"][2]["words"][1]["start"] == 15.8
+    call("corrigir_linhas", id=ID, versao=seen(call), de=5, ate=4, linhas=["30-32 | - | fim de festa"])
+    call("corrigir_linhas", id=ID, versao=seen(call), de=1, ate=1, linhas=[])
+    assert texts(lib) == ["vamos", "cantar já", "tchau", "fim de festa"]
+    last = lib.read_timing(ID)["lines"][-1]
+    assert (last["start"], last["end"], len(last["words"])) == (30, 32, 3)
+
+
+def test_moves_times_and_sets_singers(env):
+    _, call, lib, _ = env
+    call("mover_tempos", id=ID, versao=seen(call), segundos=-1.5)
+    lines = lib.read_timing(ID)["lines"]
+    assert [item["start"] for item in lines] == [8.5, 12.5, 18.5] and lines[0]["words"][0]["start"] == 8.5
+    call("definir_cantores", id=ID, versao=seen(call), de=2, ate=3, quem="3")
+    assert [item["singers"] for item in lib.read_timing(ID)["lines"]] == [[], [2], [2]]
+
+
+def test_the_general_shift_is_folded_into_the_times(env):
+    _, call, lib, _ = env
+    lib.write_timing(ID, lib.read_timing(ID) | {"offset": 2.0})
+    assert "1 | 12.00-14.00" in call("ler_musica", id=ID)[1]
+    call("definir_cantores", id=ID, versao=seen(call), de=1, ate=1, quem="1")
+    saved = lib.read_timing(ID)
+    assert saved["offset"] == 0 and saved["lines"][0]["start"] == 12
+
+
+@pytest.mark.parametrize("row", ["oi", "12-10 | - | oi", "10-99 | - | oi", "10-12 | 4 | oi", "10-12 | - | <10>oi gente", "19-19.5 | - | fora de ordem"])
+def test_a_bad_line_changes_nothing(env, row):
+    _, call, lib, _ = env
+    before = lib.read_timing(ID)
+    assert call("corrigir_linhas", id=ID, versao=seen(call), de=1, ate=1, linhas=[row])[0]
+    assert lib.read_timing(ID) == before
+
+
+def test_refuses_old_reads_wrong_ids_and_songs_in_preparation(env):
+    _, call, lib, jobs = env
+    old = seen(call)
+    call("mover_tempos", id=ID, versao=old, segundos=1)
+    assert "mudou" in call("mover_tempos", id=ID, versao=old, segundos=1)[1]
+    assert all("não achei" in call("ler_musica", id=i)[1] for i in ("../../etc/x", "aaaaaaaaaaa"))
+    jobs.reserve(ID)
+    assert "preparada" in call("mover_tempos", id=ID, versao=seen(call), segundos=1)[1] and call("desfazer", id=ID)[0]
+
+
+def test_colours_become_hues_and_go_back_to_the_cover(env):
+    _, call, lib, _ = env
+    assert not call("mudar_cores", id=ID, cores=["#ff0000", "#00ff00", "#0000ff"])[0]
+    assert lib.get(ID)["cores"] == [0, 120, 240]
+    assert call("mudar_cores", id=ID, cores=["#ff0000", "#808080", "#0000ff"])[0] and call("mudar_cores", id=ID, cores=["red"])[0]
+    call("mudar_cores", id=ID, cores=[])
+    assert lib.get(ID)["cores"] is None
+
+
+def test_the_guide_reaches_the_client(env):
+    client, *_ = env
+    hello = client.post("/mcp", headers={"Authorization": f"Bearer {mcp_key(KEY)}", "Accept": "application/json, text/event-stream"}, json={
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}})
+    assert "Como corrigir" in json.dumps(hello.json(), ensure_ascii=False)

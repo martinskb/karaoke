@@ -1,4 +1,5 @@
 fastapi==0.165.2
+mcp==2.3.0
 httpx==0.29.0
 segno==1.6.6
 uvicorn==0.56.0

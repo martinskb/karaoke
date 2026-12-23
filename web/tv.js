@@ -65,11 +65,12 @@ async function api(path, method = "GET", body) {
 }
 
 let painted;
-async function paint(art) {
-  if (art === painted) return;
-  painted = art;
-  const found = art && (await paletteFrom(art));
-  if (art === painted) repaint(found);
+async function paint(song) {
+  const look = `${song?.art} ${song?.cores}`;
+  if (look === painted) return;
+  painted = look;
+  const found = await paletteFrom(song?.art, song?.cores);
+  if (look === painted) repaint(found);
 }
 
 // a música escolhida, na faixa âmbar. step: de que lado ela veio
@@ -81,7 +82,7 @@ function feature(song, detail = "", step = 0) {
   clearTimeout(painting);
   painting = setTimeout(() => {
     if (now) return;
-    paint(song?.art);
+    paint(song);
     swapCover($("#cover"), song?.art || "icone.svg", step || 1);
   }, painted === undefined ? 0 : 200); // passando rápido, a capa e a cor esperam
   if ($("#title").textContent === text) return;
@@ -384,7 +385,7 @@ async function play(song, name = "") {
   }).catch(() => {}); // sem melodia, só não há notas
   $("#wave").replaceChildren();
   turn.chorus = chorus(turn.timing.lines);
-  paint(song.art).then(() => now === turn && poster($("#poster"), song.art)); // o cartaz usa a cor já trocada
+  paint(song).then(() => now === turn && poster($("#poster"), song.art)); // o cartaz usa a cor já trocada
   load();
   await curtain(() => now === turn && showStage(turn), name);
   if (now !== turn) return;

@@ -41,6 +41,7 @@ mode.add_argument("--ponte", action="store_true", help="só guarda e entrega; o 
 mode.add_argument("--computador", metavar="URL", help="prepara as músicas da ponte e abre a tela aqui")
 mode.add_argument("--migrar", metavar="URL", help="copia para a ponte as músicas já prontas daqui")
 mode.add_argument("--tv", metavar="TELA", help="mostra o link que a TV abre (ex.: sala)")
+mode.add_argument("--mcp", action="store_true", help="mostra a chave do MCP que corrige as letras")
 parser.add_argument("--sem-preparo", action="store_true", help="com --computador: só a tela, quando outra máquina prepara")
 parser.add_argument("--dados", type=Path, help="pasta dos dados")
 parser.add_argument("--endereco", help="IP pelo qual os celulares chegam à ponte")
@@ -60,6 +61,10 @@ if args.tv:
         base = f"http://{args.endereco or lan_ip()}:{args.porta}"
         key = read_key(args.dados or ROOT / "data", create=True)
     print(f"{base}/entrar-tv?k={tv_key(key)}&tela={args.tv}")
+elif args.mcp:
+    from karaoke.songs_mcp import mcp_key
+
+    print(mcp_key(read_key(args.dados or ROOT / "data-computador", create=False)))
 elif args.migrar:
     from karaoke import migrate
 

@@ -55,7 +55,13 @@ export function bandLight(h) {
   return l;
 }
 
-export function paletteFrom(url) {
+// cores: os três tons escolhidos à mão para a música; sem eles, valem os da capa
+export async function paletteFrom(url, cores) {
+  const found = url ? await fromImage(url) : null;
+  return cores ? { ...found, hues: cores } : found;
+}
+
+function fromImage(url) {
   return new Promise((resolve) => {
     const image = new Image();
     image.crossOrigin = "anonymous";

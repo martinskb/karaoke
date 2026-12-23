@@ -236,11 +236,12 @@ function showTurns(turns) {
 
 // a capa do que está tocando ou baixando pinta a página
 let painted;
-async function paint(art) {
-  if (art === painted) return;
-  painted = art;
-  const found = art && (await paletteFrom(art));
-  if (art === painted) repaint(found);
+async function paint(song) {
+  const look = `${song?.art} ${song?.cores}`;
+  if (look === painted) return;
+  painted = look;
+  const found = await paletteFrom(song?.art, song?.cores);
+  if (look === painted) repaint(found);
 }
 
 // abas: pedir, fila e letras
@@ -257,10 +258,10 @@ function listFixable() {
   const shownSongs = songs.filter((s) => matches(s, $("#filter").value));
   $("#fixEmpty").hidden = shownSongs.length > 0;
   $("#fixEmpty").textContent = songs.length ? "Nenhuma música com esse nome." : "Nenhuma música pronta ainda.";
-  $("#fixable").replaceChildren(...shownSongs.map(({ id, title, art }) => {
+  $("#fixable").replaceChildren(...shownSongs.map(({ id, title, art, cores }) => {
     const open = el("button", { type: "button", className: "quiet" }, "Corrigir");
     open.onclick = async () => {
-      await paint(art); // as bolinhas dos cantores nas cores da capa
+      await paint({ art, cores }); // as bolinhas dos cantores nas cores da música
       await (await import("./editor.js")).editLyrics({ id, title, api }).catch((e) => say(e.message, true));
     };
     return el("li", {}, el("span", {}, el("b", {}, shortTitle(title))), open);
@@ -287,7 +288,7 @@ async function refresh() {
   live = agora ?? null;
   showLive();
   showTurns(turns);
-  paint((live ?? turns[0] ?? queue[0])?.art);
+  paint(live ?? turns[0] ?? queue[0]);
   $("#queue").replaceChildren(...queue.map((entry) => {
     const who = entry.mine ? "você" : entry.name;
     const text = !computer && !DONE.includes(entry.state) ? "espera o computador ligar" : STATES[entry.state] ?? entry.state;

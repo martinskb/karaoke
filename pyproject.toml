@@ -8,6 +8,7 @@ dependencies = [
     "cutlet>=0.5.2",
     "fastapi",
     "httpx",
+    "mcp==2.3.0",
     "segno>=1.6.6",
     "stable-ts",
     "torchcrepe>=0.0.24",
@@ -17,7 +18,9 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "pytest",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
