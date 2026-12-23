@@ -1,205 +1,208 @@
-# Lá em casa
+**English** | [Português](README.pt-BR.md)
 
-Karaokê caseiro a partir de vídeos do YouTube. Escolha uma música: o computador separa as vozes,
-sincroniza a letra e toca. Com o microfone ligado, ele dá nota enquanto você canta. Os celulares
-pedem músicas por QR code, e a TV toca com um app para Fire Stick. Interface em português.
+# Lá em casa ("At Our Place")
 
-- Letra palavra por palavra, em português, inglês e japonês (com romaji)
-- Pontuação em tempo real, recordes por música e ajudas de treino (guia de afinação, repetir trecho)
-- Tom e velocidade ajustáveis enquanto a música toca
-- Pelo celular, sem instalar nada: baixar música nova, entrar na vez de cantar e controlar a tela
-- Tela de TV controlada pelo controle remoto, com voz guia que liga e desliga
-- Três jeitos de rodar: **só o computador**, **servidor guarda e o computador processa**, ou
-  **o servidor faz tudo**
+Home karaoke from YouTube videos. Pick a song: the computer separates the vocals,
+syncs the lyrics and plays. With the microphone on, it scores you while you sing. Phones
+request songs by QR code, and the TV plays through a Fire Stick app. The interface is in Portuguese,
+so button names are quoted as they appear.
 
-## O que precisa
+- Word-by-word lyrics in Portuguese, English and Japanese (with romaji)
+- Real-time scoring, records per song and practice aids (pitch guide, section repeat)
+- Key and speed adjustable while the song plays
+- From the phone, with nothing to install: download a new song, join the singing queue and control the screen
+- TV screen driven by the remote control, with a guide voice you can turn on and off
+- Three ways to run it: **computer only**, **server stores and computer processes**, or
+  **server does everything**
+
+## What you need
 
 | | |
 |---|---|
-| Computador | Linux, placa NVIDIA (testado com 6 GB), 8 GB de RAM ou mais |
-| Programas | [uv](https://docs.astral.sh/uv/) e `ffmpeg` |
-| TV (opcional) | Fire TV Stick com Fire OS (o modelo com Vega OS não serve) |
-| Servidor (opcional) | para só guardar: qualquer máquina com Docker (por exemplo, Umbrel com Portainer). Para processar: precisa de placa NVIDIA |
+| Computer | Linux, NVIDIA GPU (tested with 6 GB), 8 GB of RAM or more |
+| Software | [uv](https://docs.astral.sh/uv/) and `ffmpeg` |
+| TV (optional) | Fire TV Stick with Fire OS (the Vega OS model does not work) |
+| Server (optional) | storage only: any machine with Docker (for example, Umbrel with Portainer). For processing: needs an NVIDIA GPU |
 
-| Jeito | Quem guarda | Quem separa as vozes |
+| Way | Who stores | Who separates the vocals |
 |---|---|---|
-| Só o computador | computador | computador |
-| Servidor + computador | servidor (pode ser fraco) | computador |
-| Servidor faz tudo | servidor com placa NVIDIA | servidor |
+| Computer only | computer | computer |
+| Server + computer | server (can be weak) | computer |
+| Server does everything | server with NVIDIA GPU | server |
 
-A primeira música baixa os modelos (alguns GB) e demora. Na bateria o preparo fica bem mais lento.
-Com 8 GB de RAM a folga é pequena: feche programas pesados enquanto uma música é preparada, e tenha
-swap em disco (zram não aumenta a memória).
+The first song downloads the models (a few GB) and takes a while. On battery, preparation is much slower.
+With 8 GB of RAM the margin is small: close heavy programs while a song is being prepared, and have
+swap on disk (zram does not add memory).
 
-## Só o computador
+## Computer only
 
 ```bash
 uv run python -m karaoke
 ```
 
-Abra http://127.0.0.1:8000, busque a música e clique em **Cantar**. Nesse modo nada sai do computador.
+Open http://127.0.0.1:8000, search for the song and click **Cantar** (sing). In this mode nothing leaves the computer.
 
-Para celulares e TVs entrarem (mesmo Wi-Fi):
+To let phones and TVs in (same Wi-Fi):
 
 ```bash
 uv run python -m karaoke --rede
 ```
 
-Com firewall ligado, libere a porta para a rede de casa (troque a faixa pela sua):
+With a firewall on, open the port to your home network (use your own range):
 
 ```bash
-sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp
+sudo ufw allow from YOUR-NETWORK/24 to any port 8000 proto tcp
 ```
 
-`scripts/karaoke.sh` faz isso em segundo plano (sem terminal, usa o systemd) e abre o navegador;
-`scripts/karaoke.sh desligar` desliga. Dá para criar um atalho no menu apontando para ele.
+`scripts/karaoke.sh` does this in the background (no terminal, uses systemd) and opens the browser;
+`scripts/karaoke.sh desligar` turns it off. You can create a menu shortcut pointing to it.
 
-**Treino:** em "Cantar", clique em "Ligar microfone", use fone e faça "Calibrar" uma vez por
-microfone. O botão "Ajustes" liga e desliga cada ajuda ("Só cantar" ou "Treino").
+**Practice:** in "Cantar", click "Ligar microfone" (turn on microphone), use headphones and run "Calibrar" (calibrate) once per
+microphone. The "Ajustes" (settings) button turns each aid on and off ("Só cantar", just sing, or "Treino", practice).
 
-## TV com Fire Stick
+## TV with Fire Stick
 
-No stick, libere as opções de desenvolvedor (Minha Fire TV > Sobre: clique 7 vezes no nome do
-aparelho) e ligue a **Depuração ADB**. No computador, instale um JDK 17, o `adb` e o Android SDK
-(build-tools e uma plataforma, em `~/Android/Sdk`).
+On the stick, enable developer options (My Fire TV > About: click 7 times on the device
+name) and turn on **ADB debugging**. On the computer, install a JDK 17, `adb` and the Android SDK
+(build-tools and one platform, in `~/Android/Sdk`).
 
 ```bash
-fire/instalar.sh IP-DO-STICK NOME-DA-TELA
+fire/instalar.sh STICK-IP SCREEN-NAME
 ```
 
-Por exemplo, `fire/instalar.sh 192.168.1.50 sala`. Na primeira vez, aceite o aviso na TV e rode de
-novo. Cada tela tem o próprio QR code.
+For example, `fire/instalar.sh STICK-IP sala`. The first time, accept the prompt on the TV and run it
+again. Each screen has its own QR code.
 
-Sem servidor, o computador precisa estar ligado com `--rede` para a TV funcionar, e de preferência
-com IP fixo no roteador: o endereço fica gravado no stick.
+Without a server, the computer must be on with `--rede` for the TV to work, preferably
+with a fixed IP on the router: the address is stored on the stick.
 
-**Controle:** setas escolhem e **OK** toca e pausa. Durante a música, as setas dos lados voltam e
-avançam 5 segundos, a seta para cima troca entre só o instrumental, com vocais de apoio e original,
-a seta para baixo liga e desliga a linha de afinação, **≡** muda o tom, e **Voltar** sai. Na lista, as
-setas dos lados alternam entre mais novas, mais cantadas e favoritas, e **≡** marca a favorita.
+**Remote:** arrows choose and **OK** plays and pauses. During a song, the side arrows rewind and
+skip 5 seconds, the up arrow switches between instrumental only, with backing vocals and original,
+the down arrow toggles the pitch line, **≡** changes the key, and **Back** exits. In the list, the
+side arrows switch between newest, most sung and favorites, and **≡** marks a favorite.
 
-**Baixar e cantar são listas separadas:** "Baixar" só prepara a música. Quem toca em **Cantar** numa
-música pronta entra na vez, que aparece no topo da TV e na tela "A seguir" entre uma música e outra.
+**Download and sing are separate lists:** "Baixar" (download) only prepares the song. Whoever taps **Cantar** on a
+ready song joins the queue, which shows at the top of the TV and on the "A seguir" (up next) screen between songs.
 
-Para ver a tela de TV no navegador do próprio computador: `http://localhost:8000/tv.html?tela=sala`.
+To see the TV screen in the computer's own browser: `http://localhost:8000/tv.html?tela=sala`.
 
-## Servidor guarda, computador processa
+## Server stores, computer processes
 
-O servidor (a "ponte") guarda as músicas e atende celulares e TVs. O computador só precisa
-ligar para preparar música nova ou para cantar com nota. A ponte não usa placa de vídeo e cabe em
-máquina fraca (testada num Celeron com 4 GB).
+The server (the "bridge", `ponte`) stores the songs and serves phones and TVs. The computer only needs
+to be on to prepare a new song or to sing with scoring. The bridge uses no GPU and fits on a
+weak machine (tested on a Celeron with 4 GB).
 
-1. Gere o arquivo, com o IP do servidor:
+1. Generate the file, with the server's IP:
 
    ```bash
-   uv run python ponte/pacote.py 192.168.1.10
+   uv run python ponte/pacote.py SERVER-IP
    ```
 
-   Sai `dist/pilha.yml`, um compose com o código e a **chave da casa dentro: não compartilhe**.
-2. No Portainer: **Stacks > Add stack**, nome `karaoke`, método **Upload**, escolha o arquivo e
-   **Deploy the stack**. Sem Portainer: `docker compose -f pilha.yml up -d --build` no servidor.
-3. Leve as músicas já prontas e ligue este computador à ponte:
+   It outputs `dist/pilha.yml`, a compose file with the code and the **house key inside: do not share it**.
+2. In Portainer: **Stacks > Add stack**, name `karaoke`, method **Upload**, choose the file and
+   **Deploy the stack**. Without Portainer: `docker compose -f pilha.yml up -d --build` on the server.
+3. Move the songs already prepared and connect this computer to the bridge:
 
    ```bash
-   uv run python -m karaoke --migrar http://192.168.1.10:8420
+   uv run python -m karaoke --migrar http://SERVER-IP:8420
    ```
 
-4. Daí em diante, `scripts/karaoke.sh` usa o servidor. Instale (ou reinstale) os sticks para
-   apontarem para ele.
+4. From then on, `scripts/karaoke.sh` uses the server. Install (or reinstall) the sticks so they
+   point to it.
 
-**Atualizar:** gere de novo e, na pilha, troque o conteúdo e **Update the stack**. As músicas ficam
-no volume. Se copiar o arquivo por um editor, reabra-o antes, para não copiar a versão antiga.
+**Update:** generate again and, in the stack, replace the contents and **Update the stack**. The songs stay
+in the volume. If you copy the file through an editor, reopen it first, so you do not copy the old version.
 
-**Voltar a usar só o computador:** apague `data-computador/ponte` e reinstale os sticks. Músicas
-preparadas depois da mudança ficam no servidor.
+**Going back to computer only:** delete `data-computador/ponte` and reinstall the sticks. Songs
+prepared after the move stay on the server.
 
-## Servidor faz tudo
+## Server does everything
 
-Para um servidor com placa NVIDIA, que prepara as músicas sem nenhum computador ligado. Ele roda
-os dois papéis, direto do código (a pilha do Docker acima é leve e não processa). Em dois
-terminais do servidor, com a mesma chave (invente uma longa) e o IP dele:
+For a server with an NVIDIA GPU, which prepares songs with no computer turned on. It runs
+both roles, straight from the code (the Docker stack above is lightweight and does not process). In two
+terminals on the server, with the same key (make up a long one) and its IP:
 
 ```bash
-KARAOKE_CHAVE=sua-chave-longa uv run python -m karaoke --ponte --porta 8420 --endereco 192.168.1.10
+KARAOKE_CHAVE=your-long-key uv run python -m karaoke --ponte --porta 8420 --endereco SERVER-IP
 ```
 
 ```bash
-KARAOKE_CHAVE=sua-chave-longa uv run python -m karaoke --computador http://127.0.0.1:8420
+KARAOKE_CHAVE=your-long-key uv run python -m karaoke --computador http://127.0.0.1:8420
 ```
 
-No computador de onde você escolhe músicas e canta com nota (não precisa de placa de vídeo),
-guarde a mesma chave em `data-computador/chave`, o endereço em `data-computador/ponte`, e rode:
+On the computer where you choose songs and sing with scoring (no GPU needed),
+save the same key in `data-computador/chave`, the address in `data-computador/ponte`, and run:
 
 ```bash
-uv run python -m karaoke --computador http://192.168.1.10:8420 --sem-preparo
+uv run python -m karaoke --computador http://SERVER-IP:8420 --sem-preparo
 ```
 
-Este jeito ainda não foi testado num servidor com placa de vídeo de verdade.
+This way has not yet been tested on a server with a real GPU.
 
-## Como a letra é encontrada
+## How the lyrics are found
 
-1. Procura letra sincronizada em bancos públicos ([LRCLIB](https://lrclib.net)).
-2. Alinha cada palavra com a voz separada.
-3. Se nenhum banco tiver a música, escreve o que ouvir. Pode errar: use **mais…**, **trocar letra** para colar a certa.
+1. Looks for synced lyrics in public databases ([LRCLIB](https://lrclib.net)).
+2. Aligns each word with the separated vocals.
+3. If no database has the song, it writes down what it hears. It can be wrong: use **mais…** (more), **trocar letra** (replace lyrics) to paste the right one.
 
-A separação de vozes é automática, com uma segunda passada para tirar o que sobra no instrumental.
-Coros e vocais de apoio ficam desligados junto com a voz guia; no computador há um controle para
-ouvi-los.
+Vocal separation is automatic, with a second pass to remove what is left in the instrumental.
+Choirs and backing vocals are turned off together with the guide voice; on the computer there is a control to
+hear them.
 
-## Trocar a capa
+## Changing the cover
 
-No computador, **mais…**, **trocar capa** muda a imagem de fundo da música por uma sua (o ideal é 1920×1080).
+On the computer, **mais…**, **trocar capa** replaces the song's background image with one of yours (ideally 1920×1080).
 
-## Corrigir a letra
+## Fixing the lyrics
 
-Em uma música pronta, **corrigir letra** abre a letra frase por frase: dá para mudar o texto e a hora em que ela
-entra e sai (digitando, em passos de 0,1 s ou tocando com folga e apertando **aqui**; o ▶ toca exatamente
-o trecho marcado), criar e apagar
-frases. **Voltar à versão anterior** desfaz o último salvamento; as últimas 10 versões ficam guardadas.
+On a ready song, **corrigir letra** (fix lyrics) opens the lyrics phrase by phrase: you can change the text and when it
+starts and ends (by typing, in 0.1 s steps, or by playing with some margin and pressing **aqui** (here); ▶ plays exactly
+the marked section), and create and delete
+phrases. **Voltar à versão anterior** (restore previous version) undoes the last save; the last 10 versions are kept.
 
-## Cores por cantor
+## Colors per singer
 
-No editor da letra (**corrigir letra**), cada frase tem seis bolinhas de cor em "Canta". Uma bolinha pinta a
-frase com a cor de quem a canta; duas ou mais misturam as cores num degradê, para quem canta junto.
-Sem nenhuma bolinha, a frase fica com a cor padrão. Aparece no PC e na TV.
+In the lyrics editor (**corrigir letra**), each phrase has six color dots under "Canta" (sings). One dot paints the
+phrase with the color of whoever sings it; two or more blend the colors into a gradient, for singing together.
+With no dot, the phrase keeps the default color. Shows on the PC and the TV.
 
-## Corrigir com uma IA (MCP)
+## Fixing with an AI (MCP)
 
-O servidor (a ponte) tem um MCP em `/mcp`: uma IA lê a letra de cada música como texto, compara com a letra de
-referência e com os trechos em que a voz canta, e corrige texto, tempos, quem canta cada parte e as cores.
-Ela não apaga músicas nem mexe no áudio, e **desfazer** volta à versão anterior.
+The server (the bridge) has an MCP at `/mcp`: an AI reads each song's lyrics as text, compares them with the
+reference lyrics and the sections where the voice is singing, and fixes text, timing, who sings each part and the colors.
+It does not delete songs or touch the audio, and **desfazer** (undo) goes back to the previous version.
 
-Para ligar no Claude Code, na pasta do projeto (a chave do MCP só abre o MCP; ela sai da chave da casa):
+To connect it in Claude Code, in the project folder (the MCP key only opens the MCP; it is derived from the house key):
 
 ```bash
-claude mcp add --scope user --transport http karaoke http://192.168.1.10:8420/mcp --header "Authorization: Bearer $(uv run python -m karaoke --mcp)"
+claude mcp add --scope user --transport http karaoke http://SERVER-IP:8420/mcp --header "Authorization: Bearer $(uv run python -m karaoke --mcp)"
 ```
 
-Em outro programa, use o mesmo endereço e o cabeçalho `Authorization: Bearer <chave>`. Fora de casa, troque o
-IP pelo do servidor no Tailscale. Para o Claude do celular e do site, que só alcança endereço público, gere a pilha com
-`--internet`: ela cria um aparelho `karaoke` no seu Tailscale e abre só o `/mcp` pelo Funnel (o link de aprovação sai nos
-logs do contêiner `internet` e vale 15 minutos). Depois é só pedir: "corrige os tempos de Sugar", "o Leo canta os versos e a Ana o refrão".
+In another program, use the same address and the header `Authorization: Bearer <key>`. Away from home, replace the
+IP with the server's Tailscale IP. For Claude on the phone and web, which only reaches public addresses, generate the stack with
+`--internet`: it creates a `karaoke` device in your Tailscale and opens only `/mcp` through Funnel (the approval link appears in the
+`internet` container's logs and is valid for 15 minutes). Then just ask: "fix the timing on Sugar", "Leo sings the verses and Ana the chorus".
 
-## Segurança
+## Security
 
-Feito para rede de casa, em HTTP sem criptografia: não exponha à internet. Convidado do QR busca,
-pede, entra na vez, controla a música da tela dele e corrige letras (o código vence em 6 horas e pode ser desligado). A TV só vê e
-toca. Apagar, renomear e trocar letra, só no computador do karaokê.
+Made for a home network, over unencrypted HTTP: do not expose it to the internet. A QR guest can search,
+request, join the queue, control the song on their screen and fix lyrics (the code expires in 6 hours and can be turned off). The TV only watches and
+plays. Deleting, renaming and replacing lyrics can only be done on the karaoke computer.
 
-## Desenvolvimento
+## Development
 
 ```bash
 uv run pytest && node --test tests/*.test.mjs
 ```
 
-Prova da pontuação com a voz original (deve dar 85 ou mais, zero no silêncio):
+Scoring check with the original vocals (should give 85 or more, zero on silence):
 
 ```bash
 node tests/selfcheck.mjs data/songs/<id>
 ```
 
-## Aviso
+## Notice
 
-Para uso pessoal. Baixar vídeos pode contrariar os termos do YouTube, e músicas e letras têm donos;
-o projeto não distribui nenhuma. Código sob a licença [MIT](LICENSE). A fonte da interface é a
-Bricolage Grotesque, sob a [SIL Open Font License](web/fonts/OFL.txt).
+For personal use. Downloading videos may go against YouTube's terms, and songs and lyrics have owners;
+the project distributes none. Code under the [MIT](LICENSE) license. The interface font is
+Bricolage Grotesque, under the [SIL Open Font License](web/fonts/OFL.txt).
