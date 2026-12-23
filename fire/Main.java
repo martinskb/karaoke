@@ -2,18 +2,23 @@ package casa.karaoke.tv;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
-/** Só abre a tela /tv da ponte em tela cheia. Tudo o mais é a página. */
+/** Abre a tela /tv da ponte em tela cheia. A tela de cantar é desenhada pelo Palco, por cima; o resto é a página. */
 public class Main extends Activity {
     private WebView web;
+    private Palco stage;
     private String home;
     private boolean failed;
     private boolean recovering;
@@ -48,6 +53,11 @@ public class Main extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap icon) {
+                if (stage != null) stage.hide();
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (!request.isForMainFrame() || failed) return;
                 failed = recovering = true;
@@ -71,7 +81,14 @@ public class Main extends Activity {
                 }
             }
         });
-        setContentView(web);
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(web);
+        if (Build.VERSION.SDK_INT >= 26) { // aparelho mais velho fica com a tela de cantar da página
+            stage = new Palco(this, () -> web.evaluateJavascript("window.semPalco && semPalco()", null));
+            frame.addView(stage);
+            web.addJavascriptInterface(stage.new Bridge(), "Palco"); // só a página da ponte abre aqui (ver shouldOverrideUrlLoading)
+        }
+        setContentView(frame);
         web.requestFocus();
         if (home == null) message("Instale pelo notebook: fire/instalar.sh");
         else web.loadUrl(home);
@@ -80,6 +97,16 @@ public class Main extends Activity {
     private void message(String text) {
         web.loadDataWithBaseURL(null, "<body style='background:#122c58;color:#fff;font:6vh sans-serif;padding:10vh'>" + text,
                 "text/html", "utf-8", null);
+    }
+
+    // o botão ≡ não chega à página sozinho: o WebView fica com ele
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_MENU) return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            web.evaluateJavascript("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ContextMenu'}))", null);
+        }
+        return true;
     }
 
     @Override

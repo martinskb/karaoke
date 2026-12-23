@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="casa.karaoke.tv" android:versionCode="2" android:versionName="2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="casa.karaoke.tv" android:versionCode="3" android:versionName="3">
   <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="34" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-feature android:name="android.software.leanback" android:required="false" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <!-- a ponte é HTTP na rede de casa -->
   <application android:label="Lá em casa" android:icon="@drawable/icone" android:banner="@drawable/faixa" android:usesCleartextTraffic="true" android:allowBackup="false">
-    <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape"
+    <activity android:name="casa.karaoke.tv.Main" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape"
         android:configChanges="orientation|screenSize|keyboard|keyboardHidden" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

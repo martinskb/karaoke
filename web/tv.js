@@ -6,6 +6,7 @@ import { cue, leadIn, approach, chorus, entered, rollLines, sweep } from "./sync
 import { beat, burst, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
 import { artistName, shortTitle } from "./title.js";
 import { toast } from "./toast.js";
+import * as nativo from "./nativo.js";
 import { clampSpeed, clampTone, listenRemote, stageTeller, toneName } from "./remote.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -33,7 +34,12 @@ function el(tag, props, ...children) {
   return node;
 }
 
-const say = (text, options) => toast(text, options);
+let drawing = false; // o Android está desenhando o palco por cima da página (ver nativo.js)
+function say(text, options = {}) {
+  if (!drawing) return toast(text, options);
+  const { error = false, dots = 0, ms = error ? 6000 : 2600 } = options;
+  nativo.stage().say(text ?? "", dots, error, ms);
+}
 
 // modo leve: se o aparelho não acompanha, a TV larga os enfeites sozinha. ?leve=1 força, ?leve=0 desfaz
 const wanted = new URLSearchParams(location.search).get("leve");
@@ -234,6 +240,44 @@ function start() {
   shadow.play().catch(() => {});
 }
 
+// o palco do Android recebe o relógio e o que está escrito no alto; ele calcula o resto
+const clock = () => drawing && nativo.stage().clock(audio.currentTime, !audio.paused, speed / 100, audio.duration || 0);
+const report = () => drawing && nativo.stage().state(JSON.stringify({
+  paused: !$("#paused").hidden, voice: $("#voice").textContent, after: $("#after b")?.textContent ?? "", notes: notesOn, count: $("#count").textContent }));
+if (nativo.stage()) {
+  const watcher = new MutationObserver(report);
+  for (const node of [$("#stage header"), $("#count")]) watcher.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+  for (const player of document.querySelectorAll("audio")) {
+    for (const event of ["playing", "pause", "seeked", "ratechange"]) player.addEventListener(event, clock);
+  }
+}
+
+function openNative(turn) {
+  document.body.classList.add("nativo"); // a página fica montada, mas não se pinta
+  const { song, name, timing } = turn;
+  rollLines($("#roll"), timing.lines, -1, 0);
+  nativo.open({ box: $("#roll"), timing, bursts: [...turn.chorus.starts], title: $("#songTitle").textContent, singer: $("#singer").textContent,
+    cover: name && personColor(name), call: name });
+  drawing = true;
+  turn.poster.then(() => now === turn && nativo.pictures({ poster: $("#poster"), art: song.art, road: $("#road") })).catch(() => {}); // sem figuras, fica a letra
+  turn.melody.then((melody) => now === turn && melody && nativo.melody(melody));
+  clock();
+  report();
+}
+
+function closeNative() {
+  if (!drawing) return;
+  drawing = false;
+  nativo.stage().close(nativo.colorOf("var(--ambar)"));
+}
+
+// o app avisa quando não conseguiu abrir a música: a página volta a desenhar
+window.semPalco = () => {
+  drawing = false;
+  document.body.classList.remove("nativo");
+  if (now) now.drawn = null;
+};
+
 function halt(on) {
   $("#paused").hidden = !on;
   document.body.classList.toggle("halt", on);
@@ -342,7 +386,10 @@ function finish() {
   $("#nextTitle").textContent = shortTitle(entry.title, entry.channel);
   const show = () => ($("#nextIn").textContent = `Começa em ${left}. OK começa já, Voltar sai.`);
   show();
-  $("#next").hidden = false;
+  if (drawing) {
+    closeNative();
+    curtain(() => ($("#next").hidden = false));
+  } else $("#next").hidden = false;
   upcoming = { entry, timer: setInterval(() => {
     left -= 1;
     if (left > 0) show();
@@ -381,13 +428,19 @@ async function play(song, name = "") {
     return say(error.message);
   }
   if (now !== turn) return; // saiu ou trocou enquanto carregava
-  api(`songs/${song.id}/melody`).then((melody) => {
-    turn.lane = createLane($("#lane"), melody, 1); // 1: o stick não aguenta desenhar em dobro
-  }).catch(() => {}); // sem melodia, só não há notas
+  turn.melody = api(`songs/${song.id}/melody`).catch(() => null); // sem melodia, só não há notas
+  turn.melody.then((melody) => {
+    if (melody) turn.lane = createLane($("#lane"), melody, 1); // 1: o stick não aguenta desenhar em dobro
+  });
   turn.chorus = chorus(turn.timing.lines);
-  paint(song).then(() => now === turn && poster($("#poster"), song.art)); // o cartaz usa a cor já trocada
+  const painted = paint(song);
+  turn.poster = painted.then(() => now === turn && poster($("#poster"), song.art)); // o cartaz usa a cor já trocada
   load();
-  await curtain(() => now === turn && showStage(turn), name);
+  await curtain(async () => {
+    // o Android recebe as cores prontas: a cortina fechada espera por elas, sem travar se a capa demorar
+    if (nativo.stage()) await Promise.race([painted, new Promise((done) => setTimeout(done, 1000))]);
+    if (now === turn) showStage(turn);
+  }, name);
   if (now !== turn) return;
   const seconds = leadIn(turn.timing);
   if (seconds) countdown(seconds, start);
@@ -409,8 +462,9 @@ function showStage({ song, name }) {
   road(0);
   showAfter();
   showVoice();
-  showKeys(6000);
   showNotes();
+  if (nativo.stage()) openNative(now);
+  showKeys(6000);
 }
 
 // de quem é a próxima vez, no alto do palco
@@ -427,12 +481,14 @@ function toHome() {
     player.removeAttribute("src");
     player.load();
   }
+  closeNative();
   now = null;
   shown = "";
   tell();
   curtain(() => {
     if (now) return; // já entrou outra
     $("#stage").hidden = true;
+    document.body.classList.remove("nativo");
     $("#next").hidden = true;
     $("#home").hidden = false;
     $("#off").hidden = computer;
@@ -448,6 +504,11 @@ function draw(index, nextIndex) {
 }
 
 function tick(stamp) {
+  if (drawing) { // quem anima é o Android; aqui só se acerta o relógio e a voz que está muda
+    setTimeout(tick, 200);
+    follow();
+    return clock();
+  }
   requestAnimationFrame(tick);
   watchFrames(stamp);
   if (!now?.timing || !audio.src || $("#stage").hidden) return;
@@ -509,6 +570,7 @@ function toggleNotes() {
   notesOn = !notesOn;
   localStorage.setItem("notes", notesOn ? "1" : "0");
   showNotes();
+  report();
   say(notesOn ? "Linha de afinação ligada" : "Linha de afinação desligada", { ms: 1800 });
 }
 
@@ -518,6 +580,7 @@ const showVoice = () => ($("#voice").textContent = MODES[mode]);
 // a dica de controles aparece ao começar e a cada tecla, e some sozinha
 let hintTimer;
 function showKeys(ms = 4000) {
+  if (drawing) return nativo.stage().keys(ms);
   $("#keys").classList.add("on");
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => $("#keys").classList.remove("on"), ms);
