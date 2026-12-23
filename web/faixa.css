@@ -37,7 +37,7 @@ body { background: var(--chao); color: var(--claro); }
 #roll { position: relative; padding-top: .3em; font-weight: 800; line-height: 1.2; letter-spacing: -.035em; }
 #roll ol { margin: 0; padding: 0; list-style: none; transition: transform .5s var(--sai); }
 #roll li { position: relative; display: block; line-height: var(--row); margin: 0; padding: 0; border: 0; background: none; animation: none; transform-origin: var(--pad) 0; transition: transform .5s var(--sai), opacity .25s linear; }
-#roll .measure li { padding: var(--up) var(--pad) 0; text-wrap: balance; }
+#roll .measure li { padding: var(--up) var(--pad) 0; white-space: nowrap; }
 #roll .fx { position: relative; isolation: isolate; padding: var(--up) var(--pad) 0; white-space: nowrap; }
 #roll .base { position: absolute; z-index: -1; inset: -1px 0 0; background: var(--faixa); transform: scaleX(0); transform-origin: 0 50%; }
 #roll .sung { position: absolute; inset: 0; overflow: hidden; transform: translate3d(-100%, 0, 0); }

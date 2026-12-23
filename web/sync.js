@@ -110,9 +110,32 @@ export function hop(parts, t) {
   return { x: middle(here) + (middle(next) - middle(here)) * u, y: 4 * u * (1 - u) };
 }
 
+// Onde partir a frase e quanto encolher a letra. Primeiro tenta uma linha só; se encolheria demais,
+// parte na vírgula ou no respiro de quem canta, sem deixar palavrinha pendurada nem linhas muito desiguais.
+const SMALLEST = [0.7, 0.55]; // numa linha só; já partida (uma terceira linha empurraria a próxima frase para fora da TV)
+export function breaks(parts, room) {
+  const size = (from, to) => parts.slice(from, to).reduce((n, p) => n + p.size, 0);
+  const rows = [[0, parts.length]];
+  const widest = () => rows.reduce((a, b) => (size(...b) > size(...a) ? b : a));
+  for (let row = widest(); size(...row) * SMALLEST[Math.min(1, rows.length - 1)] > room && row[1] - row[0] > 1; row = widest()) {
+    const [from, to] = row;
+    const cost = (k) => {
+      const word = parts[k - 1].text.trim();
+      const comma = /[,.;:!?)…]$/.test(word);
+      const breath = Math.min(0.5, Math.max(0, parts[k].start - parts[k - 1].end));
+      const dangling = !comma && /^[a-zà-ÿ']{1,3}$/i.test(word);
+      return Math.abs(size(from, k) - size(k, to)) / size(from, to) - (comma ? 0.4 : 0) - breath + (dangling ? 0.2 : 0);
+    };
+    let best = from + 1;
+    for (let k = best + 1; k < to; k++) if (cost(k) < cost(best)) best = k;
+    rows.splice(rows.indexOf(row), 1, [from, best], [best, to]);
+  }
+  return { cuts: rows.slice(1).map(([from]) => from), scale: Math.min(1, room / size(...widest())) };
+}
+
 const node = (tag, className = "") => Object.assign(document.createElement(tag), { className });
 
-// Monta a letra toda uma vez: mede onde o navegador quebrou cada frase e dá uma faixa a cada linha.
+// Monta a letra toda uma vez: mede as palavras, escolhe as linhas de cada frase e dá uma faixa a cada uma.
 // Medir tudo junto e só depois mexer na página: uma conta de layout, não uma por frase.
 function build(box, lines) {
   const list = node("ol", "measure");
@@ -136,13 +159,17 @@ function build(box, lines) {
   fit(list, size);
   box.replaceChildren(list);
   const measure = ({ spans }) => spans.map((s) => ({ top: s.offsetTop, left: s.offsetLeft, right: s.offsetLeft + s.offsetWidth }));
-  const rowsOf = (places) => new Set(places.map((p) => p.top)).size;
-  let places = items.map(measure);
-  const long = items.filter((_, i) => rowsOf(places[i]) > 2); // frase muito comprida: letra menor
-  if (long.length) {
-    for (const { li } of long) fit(li, Math.round(size * 0.78));
-    places = items.map(measure);
-  }
+  const pad = items.length ? parseFloat(getComputedStyle(items[0].li).paddingLeft) : 0;
+  const room = (box.clientWidth - 2 * pad) * 0.98; // folga do arredondamento da letra
+  const plans = items.map((item) => {
+    const places = measure(item);
+    return breaks(item.words.map((word, k) => ({ ...word, size: places[k].right - places[k].left })), room);
+  });
+  items.forEach(({ li, spans }, i) => {
+    if (plans[i].scale < 1) fit(li, Math.floor(size * plans[i].scale));
+    for (const k of plans[i].cuts) spans[k].before(node("br"));
+  });
+  const places = items.map(measure);
   const wide = box.clientWidth;
   box.rows = items.map(({ li, words, spans }, i) => {
     const rows = [];
@@ -166,6 +193,7 @@ function build(box, lines) {
       return { sung, ink, home, wide, parts, from: k ? turn(k) : -Infinity, until: rows[k + 1] ? turn(k + 1) : Infinity, keys: rowKeys(parts, wide), x: null, at: "" };
     });
   });
+  for (const br of list.querySelectorAll("br")) br.remove();
   list.className = "";
   box.items = items.map(({ li }) => li);
   box.tops = box.items.map((li) => li.offsetTop - box.items[0].offsetTop); // a folga de cima fica, é onde a casinha pula

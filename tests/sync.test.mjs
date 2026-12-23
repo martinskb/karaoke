@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge, hop, chorus, entered } from "../web/sync.js";
+import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge, hop, chorus, entered, breaks } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -116,4 +116,38 @@ test("palavras com tempos iguais ou trocados não quebram o pulo", () => {
     const at = hop(parts, t);
     assert.ok(at === null || (Number.isFinite(at.x) && at.y >= 0));
   }
+});
+
+// palavras de 100 px por letra; pausa: segundos de silêncio antes da palavra
+const phrase = (text, pauses = {}) => {
+  let t = 0;
+  return text.split(" ").map((word, i) => {
+    t += pauses[i] ?? 0;
+    return { text: `${word} `, start: t, end: (t += 0.3), size: word.length * 100 };
+  });
+};
+const rowsOf = (parts, { cuts }) => [0, ...cuts].map((from, i) => parts.slice(from, cuts[i] ?? parts.length).map((p) => p.text).join("").trim());
+
+test("frase que cabe encolhendo um pouco fica numa linha só", () => {
+  const parts = phrase("So baby yes love never");
+  assert.deepEqual(breaks(parts, 2000), { cuts: [], scale: 1 });
+  assert.deepEqual(breaks(parts, 1440), { cuts: [], scale: 0.8 });
+});
+
+test("frase comprida quebra na vírgula ou no respiro, não no meio da ideia", () => {
+  const comma = phrase("So baby yes, love never felt so good");
+  assert.deepEqual(rowsOf(comma, breaks(comma, 1700)), ["So baby yes,", "love never felt so good"]);
+  const breath = phrase("I just wanna be there where you are", { 5: 0.6 });
+  assert.deepEqual(rowsOf(breath, breaks(breath, 1700)), ["I just wanna be there", "where you are"]);
+});
+
+test("nenhuma linha termina em palavrinha solta, nem passa da largura", () => {
+  const parts = phrase("walking down the street to the moonlight tonight");
+  const cut = breaks(parts, 2000);
+  assert.ok(rowsOf(parts, cut).slice(0, -1).every((row) => !/ (the|to)$/.test(row)), rowsOf(parts, cut).join(" / "));
+  const long = phrase(Array(30).fill("palavra").join(" "));
+  const many = breaks(long, 3000);
+  const sizes = rowsOf(long, many).map((row) => row.replaceAll(" ", "").length * 100 * many.scale);
+  assert.ok(sizes.every((size) => size <= 3000), String(sizes));
+  assert.ok(breaks([{ text: "gigantesca", start: 0, end: 1, size: 9000 }], 1000).scale < 0.2); // uma palavra só: encolhe até caber
 });

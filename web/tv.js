@@ -465,7 +465,9 @@ function tick(stamp) {
   }
   const shownCount = String(count ?? "");
   if (!waiting) beat($("#count"), shownCount);
-  if (notesOn && now.lane && !lite) {
+  // parada, a linha não se redesenha: cada quadro novo custa caro no Fire Stick
+  if (notesOn && now.lane && !lite && t !== now.lined) {
+    now.lined = t;
     now.lane(t, { sung: null, mic: false, accent: "#ffd66b" });
   }
   sweep(now.rows, t - now.timing.offset);
