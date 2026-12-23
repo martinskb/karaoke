@@ -94,6 +94,22 @@ export function edge(keys, t) {
   return x0 + ((x1 - x0) * (t - t0)) / (t1 - t0);
 }
 
+// Onde a casinha está: cai na primeira palavra, espera nela e pula para chegar à próxima bem na hora.
+// x em pixels, y de 0 (pousada) a 1 (alto do pulo); null quando a linha não é a da vez.
+const JUMP = 0.32;
+const DROP = 0.6;
+export function hop(parts, t) {
+  const middle = ({ left, right }) => (left + right) / 2;
+  if (t < parts[0].start - DROP || t > parts.at(-1).end + 0.3) return null;
+  const k = parts.findLastIndex((p) => p.start <= t);
+  if (k < 0) return { x: middle(parts[0]), y: Math.min(1, (parts[0].start - t) / DROP) ** 2 };
+  const [here, next] = [parts[k], parts[k + 1]];
+  const time = next && Math.min(JUMP, Math.max(0.01, next.start - here.start));
+  const u = next ? 1 - (next.start - t) / time : 0;
+  if (u <= 0) return { x: middle(here), y: 0 };
+  return { x: middle(here) + (middle(next) - middle(here)) * u, y: 4 * u * (1 - u) };
+}
+
 const node = (tag, className = "") => Object.assign(document.createElement(tag), { className });
 
 // Monta a letra toda uma vez: mede onde o navegador quebrou cada frase e dá uma faixa a cada linha.
@@ -104,19 +120,27 @@ function build(box, lines) {
     const li = node("li");
     const words = item.words.length ? item.words : spread(item);
     const spans = words.map((word) => Object.assign(node("span"), { textContent: word.text }));
-    const color = colorAt(item.singers);
+    const color = colorAt(item.singers, "ink");
     if (color) li.style.setProperty("--c", color);
     li.append(...spans);
     list.append(li);
     return { li, words, spans };
   });
+  // medidas em pixels inteiros: a letra branca e a colorida, em camadas separadas, caem no mesmo lugar
+  const fit = (target, size) => {
+    target.style.fontSize = `${size}px`;
+    target.style.setProperty("--row", `${Math.round(size * 1.2)}px`);
+    target.style.setProperty("--up", `${Math.round(size * 0.34)}px`);
+  };
+  const size = Math.round(parseFloat(getComputedStyle(box).fontSize));
+  fit(list, size);
   box.replaceChildren(list);
   const measure = ({ spans }) => spans.map((s) => ({ top: s.offsetTop, left: s.offsetLeft, right: s.offsetLeft + s.offsetWidth }));
   const rowsOf = (places) => new Set(places.map((p) => p.top)).size;
   let places = items.map(measure);
   const long = items.filter((_, i) => rowsOf(places[i]) > 2); // frase muito comprida: letra menor
   if (long.length) {
-    for (const { li } of long) li.classList.add("long");
+    for (const { li } of long) fit(li, Math.round(size * 0.78));
     places = items.map(measure);
   }
   const wide = box.clientWidth;
@@ -128,17 +152,23 @@ function build(box, lines) {
       rows.at(-1).spans.push(span);
       rows.at(-1).parts.push({ ...words[k], ...place });
     });
-    return rows.map(({ spans: inside, parts }) => {
+    // frase em duas linhas: a casinha troca de linha 0,25 s antes, para nunca haver duas
+    const turn = (k) => rows[k].parts[0].start - 0.25;
+    return rows.map(({ spans: inside, parts }, k) => {
       const row = node("div", "fx");
-      const bar = node("i", "bar");
-      row.append(node("i", "base"), bar, ...inside);
+      const [plain, sung, ink, home] = [node("div", "plain"), node("div", "sung"), node("div", "ink"), node("i", "home")];
+      ink.append(...inside.map((span) => span.cloneNode(true)));
+      plain.append(...inside);
+      sung.append(ink);
+      sung.ariaHidden = "true";
+      row.append(node("i", "base"), plain, sung, home);
       li.append(row);
-      return { bar, wide, keys: rowKeys(parts, wide), x: null };
+      return { sung, ink, home, wide, parts, from: k ? turn(k) : -Infinity, until: rows[k + 1] ? turn(k + 1) : Infinity, keys: rowKeys(parts, wide), x: null, at: "" };
     });
   });
   list.className = "";
   box.items = items.map(({ li }) => li);
-  box.tops = box.items.map((li) => li.offsetTop);
+  box.tops = box.items.map((li) => li.offsetTop - box.items[0].offsetTop); // a folga de cima fica, é onde a casinha pula
   Object.assign(box, { lines, wide });
 }
 
@@ -156,13 +186,30 @@ export function rollLines(box, lines, line, next) {
   return box.rows[line] ?? [];
 }
 
-// chamado a cada quadro: a borda da cor anda, só com transform
+// Mostra só os primeiros x pixels: a janela anda e o conteúdo volta o mesmo tanto, então ele parece parado.
+export function reveal(sheet, ink, x, wide) {
+  sheet.style.transform = `translate3d(${x - wide}px, 0, 0)`;
+  ink.style.transform = `translate3d(${wide - x}px, 0, 0)`;
+}
+
+function bounce(row, t) {
+  const spot = t >= row.from && t < row.until ? hop(row.parts, t) : null;
+  const at = spot ? `translate3d(${spot.x.toFixed(1)}px, ${(-0.3 * spot.y).toFixed(3)}em, 0)` : "";
+  if (at === row.at) return;
+  row.at = at;
+  row.home.style.opacity = at ? 1 : 0;
+  if (at) row.home.style.transform = at;
+}
+
+// chamado a cada quadro: a cor anda dentro das letras e a casinha marca a palavra, só com transform
 export function sweep(rows, t) {
+  const dots = globalThis.devicePixelRatio || 1;
   for (const row of rows) {
-    const x = Math.round((edge(row.keys, t) / row.wide) * 2000) / 2000;
+    bounce(row, t);
+    const x = Math.round(edge(row.keys, t) * dots) / dots;
     if (x === row.x) continue;
     row.x = x;
-    row.bar.style.transform = `scaleX(${x})`;
+    reveal(row.sung, row.ink, x, row.wide);
   }
 }
 
@@ -172,4 +219,5 @@ export function approach(box, next, seconds) {
   if (!li) return;
   const light = nearness(seconds)?.toFixed(2) ?? "";
   if (li.style.opacity !== light) li.style.opacity = light;
+  for (const row of box.rows[next]) bounce(row, box.lines[next].start - seconds);
 }

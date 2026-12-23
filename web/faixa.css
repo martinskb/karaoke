@@ -3,6 +3,8 @@
 :root {
   --hue: 218; --ambar: #ffd66b; --claro: #f6eef2; --accent: var(--ambar);
   --fundo: hsl(var(--hue) 62% 20%); --faixa: hsl(var(--hue) 58% 29%); --baixo: hsl(var(--hue) 66% 13%); --fio: #f6eef22b; --chao: var(--fundo);
+  --ink-0: hsl(var(--sh0, 218) 100% 78%); --ink-1: hsl(var(--sh1, 332) 100% 78%); --ink-2: hsl(var(--sh2, 145) 85% 72%);
+  --casa: polygon(50% 0, 100% 27%, 100% 100%, 0 100%, 0 27%);
   --singer-0: hsl(var(--sh0, 218) 62% var(--sl0, 50%)); --singer-1: hsl(var(--sh1, 332) 62% var(--sl1, 50%)); --singer-2: hsl(var(--sh2, 145) 62% var(--sl2, 30%));
   --pad: 5vw; --sai: cubic-bezier(.22, 1, .36, 1);
 }
@@ -13,34 +15,40 @@ body { background: var(--chao); color: var(--claro); }
 #call { z-index: 41; display: flex; align-items: center; padding: 0 var(--pad); font-size: min(24vw, 46vh); font-weight: 800; letter-spacing: -.05em; white-space: nowrap; color: var(--claro); }
 .tag { padding: .2em .6em; background: var(--voz); color: var(--claro) !important; font-weight: 700; }
 
-/* o palco vivo: a capa em cartaz, as faixas que dançam com a melodia e o estouro do refrão */
+/* o palco vivo: a capa dentro da casa, a rua que acende com a música e o estouro do refrão */
 #stage { isolation: isolate; }
-#poster { position: absolute; z-index: -3; right: 0; top: 0; height: 100%; aspect-ratio: 1; }
+#poster { position: absolute; z-index: -3; right: 0; top: 0; height: 100%; aspect-ratio: 1; clip-path: var(--casa); }
 #burst { position: absolute; z-index: -2; inset: 0; background: var(--singer-1); opacity: 0; transform-origin: 50% 35%; }
-#wave { position: absolute; z-index: -1; inset: auto 0 0; height: 48%; display: flex; gap: .5vw; }
-#wave i { flex: 1; background: hsl(var(--sh1, 332) 52% 30%); transform: scaleY(0); transform-origin: 50% 100%; will-change: transform; }
-.lite #wave { display: none; }
+.street { position: relative; overflow: hidden; pointer-events: none; }
+.street svg, .street div { position: absolute; inset: 0; width: 100%; height: 100%; }
+.street svg { stroke: none; }
+.street div { overflow: hidden; }
+.street .walls { fill: var(--baixo); }
+.street .dark { fill: var(--faixa); }
+.street .lit { fill: var(--ambar); }
+#stage .street { position: absolute; z-index: -1; inset: auto 0 0; height: 17vh; }
+#stage .street div { will-change: transform; }
 #cover { overflow: hidden; background: var(--faixa); }
 #cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .brand { display: flex; align-items: center; gap: .55em; margin: 0; font-weight: 800; letter-spacing: -.015em; }
 .brand img { width: 1.8em; height: 1.8em; }
 
 /* a letra */
-#roll { position: relative; font-weight: 800; line-height: 1.5; letter-spacing: -.035em; }
+#roll { position: relative; padding-top: .3em; font-weight: 800; line-height: 1.2; letter-spacing: -.035em; }
 #roll ol { margin: 0; padding: 0; list-style: none; transition: transform .5s var(--sai); }
-#roll li { position: relative; display: block; margin: 0; padding: 0; border: 0; background: none; animation: none; transform-origin: var(--pad) 0; transition: transform .5s var(--sai), opacity .25s linear; }
-#roll li.long { font-size: .78em; }
-#roll .measure li { padding: 0 var(--pad); text-wrap: balance; }
-#roll .fx { position: relative; isolation: isolate; padding: 0 var(--pad); white-space: nowrap; }
-#roll .fx i { position: absolute; z-index: -1; inset: -1px 0 0; transform: scaleX(0); transform-origin: 0 50%; }
-#roll .base { background: var(--faixa); }
-#roll .bar { background: var(--c, var(--singer-1)); }
+#roll li { position: relative; display: block; line-height: var(--row); margin: 0; padding: 0; border: 0; background: none; animation: none; transform-origin: var(--pad) 0; transition: transform .5s var(--sai), opacity .25s linear; }
+#roll .measure li { padding: var(--up) var(--pad) 0; text-wrap: balance; }
+#roll .fx { position: relative; isolation: isolate; padding: var(--up) var(--pad) 0; white-space: nowrap; }
+#roll .base { position: absolute; z-index: -1; inset: -1px 0 0; background: var(--faixa); transform: scaleX(0); transform-origin: 0 50%; }
+#roll .sung { position: absolute; inset: 0; overflow: hidden; transform: translate3d(-100%, 0, 0); }
+#roll .ink { width: 100%; height: 100%; padding: var(--up) var(--pad) 0; color: var(--c, var(--ink-1)); }
+#roll .home { position: absolute; left: -.18em; top: .13em; width: .36em; height: .36em; background: var(--c, var(--ink-1)); clip-path: polygon(50% 0, 100% 42%, 86% 42%, 86% 100%, 14% 100%, 14% 42%, 0 42%); opacity: 0; }
 #roll [data-at="on"] .base { transform: none; animation: abre .34s var(--sai); }
-#roll [data-at="on"] .bar { will-change: transform; }
+#roll [data-at="on"] :is(.plain, .sung, .ink, .home), #roll [data-at="next"] .home { will-change: transform; }
 #roll [data-at="done"] { opacity: 0; visibility: hidden; transition: opacity .3s linear, visibility 0s .3s; }
 #roll [data-at="later"] { opacity: 0; visibility: hidden; transform: scale(.68); }
 #roll [data-at="next"] { opacity: .7; transform: scale(.68); }
-#roll [data-at="next"] .bar, #roll [data-at="later"] .bar { visibility: hidden; }
+#roll [data-at="next"] .sung, #roll [data-at="later"] .sung { visibility: hidden; }
 #roll.solo [data-at="next"] { opacity: 0 !important; }
 @keyframes abre { from { transform: scaleY(0); } }
 .lite #roll li, .lite #roll .base { transition: none; animation: none; }

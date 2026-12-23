@@ -1,6 +1,7 @@
 // Tela da TV: letra grande e quatro setas.
 import { paletteFrom } from "./palette.js";
-import { createLane, createWave } from "./lane.js";
+import { createLane } from "./lane.js";
+import { street } from "./rua.js";
 import { cue, leadIn, approach, chorus, entered, rollLines, sweep } from "./sync.js";
 import { beat, burst, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
 import { artistName, shortTitle } from "./title.js";
@@ -37,6 +38,7 @@ const say = (text, options) => toast(text, options);
 // modo leve: se o aparelho não acompanha, a TV larga os enfeites sozinha. ?leve=1 força, ?leve=0 desfaz
 const wanted = new URLSearchParams(location.search).get("leve");
 if (wanted !== null) localStorage.setItem("leve", wanted === "1" ? "1" : "0");
+const road = street($("#road")); // as janelas acendem conforme a música anda
 let lite = localStorage.getItem("leve") === "1"; // o automático vale só até fechar o app
 document.body.classList.toggle("lite", lite);
 const frames = []; // intervalos entre quadros enquanto a música toca
@@ -381,9 +383,7 @@ async function play(song, name = "") {
   if (now !== turn) return; // saiu ou trocou enquanto carregava
   api(`songs/${song.id}/melody`).then((melody) => {
     turn.lane = createLane($("#lane"), melody, 1); // 1: o stick não aguenta desenhar em dobro
-    if (now === turn && !lite) turn.wave = createWave($("#wave"), melody);
   }).catch(() => {}); // sem melodia, só não há notas
-  $("#wave").replaceChildren();
   turn.chorus = chorus(turn.timing.lines);
   paint(song).then(() => now === turn && poster($("#poster"), song.art)); // o cartaz usa a cor já trocada
   load();
@@ -406,7 +406,7 @@ function showStage({ song, name }) {
   $("#sleeve").style.backgroundImage = song.art ? `url(${JSON.stringify(song.art)})` : "";
   $("#roll").lines = null;
   now.drawn = null;
-  $("#progress i").style.transform = "scaleX(0)";
+  road(0);
   showAfter();
   showVoice();
   showKeys(6000);
@@ -468,10 +468,9 @@ function tick(stamp) {
   if (notesOn && now.lane && !lite) {
     now.lane(t, { sung: null, mic: false, accent: "#ffd66b" });
   }
-  if (!lite) now.wave?.(t, now.chorus.inside.has(line));
   sweep(now.rows, t - now.timing.offset);
   if (now.timing.lines[next]) approach($("#roll"), next, now.timing.lines[next].start - (t - now.timing.offset));
-  $("#progress i").style.transform = `scaleX(${Math.min(1, t / (audio.duration || 1))})`;
+  road(t / audio.duration);
 }
 
 for (const player of players) {

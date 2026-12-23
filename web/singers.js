@@ -5,9 +5,10 @@ export const SINGERS = [
   { name: "cor 3", color: "#4fdc84" },
 ]; // as cores de verdade vêm da capa (--singer-N, ver singerHues em palette.js); estas valem sem capa
 
-// Cor da frase: um cantor pinta tudo; vários viram uma mistura única, com a mesma parte de cada um.
-export function colorAt(singers) {
+// Cor da frase ("singer" para fundo, "ink" para letra): um cantor pinta tudo; vários viram uma mistura única, com a mesma parte de cada um.
+export function colorAt(singers, kind = "singer") {
   // var(--singer-N) deixa a TV trocar as cores pela capa; sem ela vale a cor fixa
-  const colors = (singers ?? []).filter((i) => SINGERS[i]).map((i) => `var(--singer-${i}, ${SINGERS[i].color})`);
-  return colors.slice(1).reduce((mix, color, k) => `color-mix(in srgb, ${mix}, ${color} ${Math.round(100 / (k + 2))}%)`, colors[0] ?? null);
+  const colors = (singers ?? []).filter((i) => SINGERS[i]).map((i) => `var(--${kind}-${i}, ${SINGERS[i].color})`);
+  const space = kind === "ink" ? "hsl" : "srgb"; // letra: mistura no matiz, senão duas cores opostas viram cinza
+  return colors.slice(1).reduce((mix, color, k) => `color-mix(in ${space}, ${mix}, ${color} ${Math.round(100 / (k + 2))}%)`, colors[0] ?? null);
 }

@@ -63,7 +63,9 @@ textarea { width: 100%; display: block; margin-top: .5rem; }
 /* o palco */
 #stage { position: relative; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--chao); }
 #stage > header { flex: none; display: flex; align-items: center; gap: 1.5rem; min-height: 17vh; padding: 1.5vh var(--pad); }
-#sleeve { flex: none; width: 12vh; height: 12vh; background: var(--faixa) center / cover; }
+#stage .street { transition: opacity .3s; }
+#stage:not(.idle) .street { opacity: 0; }
+#sleeve { flex: none; width: 12vh; height: 14vh; clip-path: var(--casa); background: var(--faixa) center / cover; }
 #song { min-width: 0; }
 #songTitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.5rem; font-weight: 800; }
 #after { flex: 1; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -75,7 +77,7 @@ textarea { width: 100%; display: block; margin-top: .5rem; }
 .row { display: flex; gap: .75rem 1rem; flex-wrap: wrap; align-items: center; justify-content: center; }
 #stage.idle { cursor: none; }
 #words { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-#roll { font-size: clamp(1.7rem, min(7.2vw, 11.5vh), 8rem); }
+#roll { font-size: clamp(1.7rem, min(7.2vw, 9.6vh), 8rem); }
 #count { position: absolute; top: 0; right: var(--pad); font-size: min(12rem, 20vh); font-weight: 800; line-height: 1; letter-spacing: -.04em; color: var(--ambar); font-variant-numeric: tabular-nums; }
 #lane { display: block; width: 100%; height: 9vh; }
 #meter { padding: 0 var(--pad) 1.5vh; }

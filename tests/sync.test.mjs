@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge, chorus, entered } from "../web/sync.js";
+import { activeAt, cue, leadIn, fill, shiftFrom, nearness, spread, rowKeys, edge, hop, chorus, entered } from "../web/sync.js";
 
 const line = (start) => ({ text: "x", start, end: start + 2, words: [{ text: "x", start, end: start + 1 }] });
 
@@ -96,4 +96,24 @@ test("o refrão são as frases seguidas que voltam, sem ligar para a voz de fund
 test("o refrão entra uma vez por volta, mesmo pulando a primeira frase", () => {
   const refrain = { inside: new Set([3, 4, 5]), starts: new Set([3]) };
   assert.deepEqual([entered(refrain, 2, 3), entered(refrain, 2, 4), entered(refrain, 3, 4), entered(refrain, 5, 6), entered(refrain, 2, -1)], [true, true, false, false, false]);
+});
+
+test("a casinha cai em cada palavra na hora em que ela começa", () => {
+  const parts = [{ start: 1, end: 1.4, left: 0, right: 100 }, { start: 3, end: 4, left: 100, right: 300 }];
+  assert.equal(hop(parts, 0), null); // longe ainda
+  assert.ok(hop(parts, 0.8).y > 0); // caindo
+  assert.deepEqual(hop(parts, 1), { x: 50, y: 0 });
+  assert.deepEqual(hop(parts, 2), { x: 50, y: 0 }); // pausa longa: espera na palavra
+  const middle = hop(parts, 2.84);
+  assert.ok(middle.y > 0.9 && middle.x > 50 && middle.x < 200);
+  assert.deepEqual(hop(parts, 3), { x: 200, y: 0 });
+  assert.equal(hop(parts, 5), null);
+});
+
+test("palavras com tempos iguais ou trocados não quebram o pulo", () => {
+  const parts = [{ start: 2, end: 3, left: 0, right: 90 }, { start: 2, end: 2, left: 95, right: 200 }, { start: 1.9, end: 3, left: 200, right: 220 }];
+  for (let t = 1; t < 4; t += 0.03) {
+    const at = hop(parts, t);
+    assert.ok(at === null || (Number.isFinite(at.x) && at.y >= 0));
+  }
 });

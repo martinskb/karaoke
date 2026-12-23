@@ -18,6 +18,9 @@ svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-wi
 .top { display: flex; justify-content: space-between; align-items: center; padding: .8rem var(--pad); }
 .avatar { display: grid; place-items: center; width: 2.9rem; background: var(--faixa); font-weight: 800; }
 
+.street { height: 3.6rem; margin-top: -.6rem; }
+#who .street { height: 6rem; }
+
 /* entrada */
 #who { display: grid; gap: 1.2rem; min-height: 85dvh; align-content: end; }
 #who .brand { padding: 0 var(--pad); font-size: 1.4rem; }

@@ -1,5 +1,5 @@
 /* A TV: lida do sofá, só com o controle. O Fire Stick enxerga 960×540 e só dá conta de transform e opacity. */
-:root { --toast-size: 3vh; --toast-top: 0; --toast-edge: 0; --linha: 8.4vh; --alto: 14vh; --grande: 23vh; --lado: 33vh; }
+:root { --toast-size: 3vh; --toast-top: 0; --toast-edge: 0; --linha: 8.4vh; --alto: 16vh; --grande: 23vh; --lado: 33vh; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 body { height: 100vh; overflow: hidden; font: 600 2.8vh/1.3 Encarte, sans-serif; cursor: default; }
@@ -13,7 +13,8 @@ kbd { color: var(--ambar); font: inherit; font-weight: 800; }
 .down { border-top-color: var(--ambar); vertical-align: -.2em; }
 
 /* escolher: a faixa âmbar não sai do lugar, a lista é que passa por ela */
-#home { height: 100vh; display: flex; flex-direction: column; }
+#home > .street { position: absolute; z-index: -1; inset: auto 0 0; height: 17vh; }
+#home { position: relative; isolation: isolate; height: 100vh; display: flex; flex-direction: column; }
 #home header { flex: none; display: flex; justify-content: space-between; align-items: center; height: 14vh; padding: 0 var(--pad); }
 #orders { display: flex; gap: 1.6em; }
 #orders b { color: var(--ambar); font-weight: 800; }
@@ -29,17 +30,18 @@ kbd { color: var(--ambar); font: inherit; font-weight: 800; }
 #list b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
 #list small { font-size: .62em; font-weight: 600; white-space: nowrap; }
 #chosen { position: absolute; left: 0; right: 0; top: var(--alto); height: var(--grande); display: flex; flex-direction: column; justify-content: center; padding: 0 calc(var(--pad) + var(--lado) + 2vw) 0 var(--pad); overflow: hidden; background: var(--ambar); color: var(--fundo); }
-#cover { position: absolute; right: var(--pad); top: calc(var(--alto) + var(--grande) - var(--lado)); width: var(--lado); height: var(--lado); }
+#cover { position: absolute; right: var(--pad); top: calc(var(--alto) + var(--grande) - var(--lado) * 1.18); width: var(--lado); height: calc(var(--lado) * 1.18); clip-path: var(--casa); }
 #title { overflow: hidden; font-size: 12.6vh; font-weight: 800; line-height: 1.2; letter-spacing: -.04em; white-space: nowrap; text-overflow: ellipsis; }
 #title span { display: inline-block; }
 #title.long { font-size: 9.2vh; }
 #artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.4vh; font-weight: 700; }
-#home footer { flex: none; width: 74vw; padding-bottom: 4vh; }
+#home footer { flex: none; padding-bottom: 1vh; }
+#home footer > :not(#tips) { width: 74vw; margin-bottom: 1vh; }
 #queue li { display: flex; align-items: center; gap: 1em; height: 7vh; padding: 0 2vw 0 var(--pad); font-size: 3.4vh; font-weight: 700; }
 #queue span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #queue small { font-size: .74em; white-space: nowrap; }
 #off { padding: 1.4vh 2vw 1.4vh var(--pad); background: var(--baixo); font-size: 2.4vh; }
-#tips { display: flex; gap: 2.4em; padding: 2vh 0 0 var(--pad); font-size: 2.4vh; }
+#tips { display: flex; gap: 2.4em; width: 74vw; padding: 13vh 0 0 var(--pad); font-size: 2.4vh; }
 #place { margin-left: auto; font-variant-numeric: tabular-nums; }
 #invite { position: absolute; right: var(--pad); bottom: 5vh; width: var(--lado); padding: 1.3vw; background: var(--claro); color: var(--fundo); }
 #invite strong { display: block; font-size: 3.1vh; font-weight: 800; line-height: 1.1; margin-bottom: 1.4vh; }
@@ -49,7 +51,7 @@ kbd { color: var(--ambar); font: inherit; font-weight: 800; }
 /* cantar */
 #stage { position: relative; display: flex; flex-direction: column; height: 100vh; }
 #stage header { flex: none; display: flex; align-items: center; gap: 2vw; height: 21vh; padding: 0 var(--pad); }
-#sleeve { flex: none; width: 13vh; height: 13vh; background: var(--faixa) center / cover; }
+#sleeve { flex: none; width: 13vh; height: 15vh; clip-path: var(--casa); background: var(--faixa) center / cover; }
 #song { min-width: 0; }
 #songTitle { display: block; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 3.4vh; font-weight: 800; }
 #after { flex: 1; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -64,10 +66,8 @@ kbd { color: var(--ambar); font: inherit; font-weight: 800; }
 #count { position: absolute; right: var(--pad); top: 0; font-size: 19vh; font-weight: 800; line-height: 1; letter-spacing: -.04em; color: var(--ambar); font-variant-numeric: tabular-nums; }
 #lane { flex: none; display: block; width: 100%; height: 8vh; }
 #lane[hidden] { display: block !important; visibility: hidden; }
-#keys { flex: none; display: flex; justify-content: space-between; padding: 1vh var(--pad) 1.8vh; font-size: 2.3vh; white-space: nowrap; opacity: 0; transition: opacity .3s; }
+#keys { flex: none; display: flex; justify-content: space-between; padding: 8vh var(--pad) 1vh; font-size: 2.3vh; white-space: nowrap; opacity: 0; transition: opacity .3s; }
 #keys.on { opacity: 1; }
-#progress { flex: none; height: 1vh; background: var(--baixo); }
-#progress i { display: block; height: 100%; background: var(--ambar); transform: scaleX(0); transform-origin: 0 50%; will-change: transform; }
 
 /* entre uma música e outra: a faixa do próximo entra varrendo e enche enquanto conta */
 #next { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: center; background: var(--fundo); }

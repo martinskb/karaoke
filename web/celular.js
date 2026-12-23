@@ -1,6 +1,7 @@
 import { paletteFrom } from "./palette.js";
 import { artistName, shortTitle } from "./title.js";
 import { clampSpeed, clampTone, toneName } from "./remote.js";
+import "./rua.js";
 import { personColor, progressBar, repaint } from "./faixa.js";
 import { approach, cue, rollLines, sweep } from "./sync.js";
 

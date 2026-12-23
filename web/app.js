@@ -1,7 +1,8 @@
 import { toast } from "./toast.js";
 import { editLyrics } from "./editor.js";
 import { beat, burst, curtain, personColor, poster, progressBar, repaint, still, swapCover } from "./faixa.js";
-import { createLane, createWave } from "./lane.js";
+import { createLane } from "./lane.js";
+import { street } from "./rua.js";
 import { calibrate, listMics, openMic } from "./mic.js";
 import { advice } from "./notes.js";
 import { paletteFrom } from "./palette.js";
@@ -380,7 +381,8 @@ let rows = []; // as faixas da frase cantada
 let loading = false;
 let finished = false;
 let aids = load(localStorage);
-let melody, score, mic, trail, loop, ended, lane, wave, refrain, last;
+let melody, score, mic, trail, loop, ended, lane, refrain, last;
+const road = street($("#road")); // as janelas acendem conforme a música anda
 
 let playing; // a música no palco
 let singer = ""; // de quem é a vez
@@ -411,8 +413,6 @@ async function sing(song, entry) {
   melody = await api(`songs/${song.id}/melody`).catch(() => null);
   score = melody && createScore(melody);
   lane = melody && createLane($("#lane"), melody);
-  $("#wave").replaceChildren();
-  wave = melody && !still() ? createWave($("#wave"), melody) : null;
   refrain = chorus(timing.lines);
   last = -1;
   select(song.id); // a cor da tela passa a ser a desta música
@@ -500,7 +500,7 @@ function tick() {
     if (line >= 0) last = line;
   }
   beat($("#count"), String((player.waiting > 0.05 ? Math.ceil(player.waiting - 0.05) : count) ?? ""));
-  wave?.(now, refrain.inside.has(line));
+  road(now / player.duration);
   sweep(rows, now - timing.offset);
   if (timing.lines[next]) approach($("#roll"), next, timing.lines[next].start - (now - timing.offset));
   train(now);

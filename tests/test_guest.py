@@ -1,6 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from pagina import files_of
+
 from karaoke import lyrics as lyrics_mod
 from karaoke import guest as guest_mod
 from karaoke.app import create_app
@@ -62,10 +64,11 @@ def test_guest_is_denied_by_default(env, method, path):
     assert getattr(client(), method)(path).status_code == 403
 
 
-@pytest.mark.parametrize("path", ["/celular.html", "/celular.js", "/celular.css", "/palette.js", "/title.js"])
-def test_the_phone_page_gets_every_file_it_needs(env, path):
+def test_the_phone_page_gets_every_file_it_needs(env):
     client, _, _, _ = env
-    assert client().get(path).status_code == 200
+    files = files_of(client(), "/celular.html")
+    assert {"/celular.js", "/sync.js", "/rua.js"} <= set(files)
+    assert set(files.values()) == {200}, files
 
 
 def test_guest_sees_if_the_computer_is_on_but_no_address(env):

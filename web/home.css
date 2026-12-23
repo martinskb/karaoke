@@ -1,12 +1,13 @@
 /* O PC, escolhendo: a música em destaque é a faixa âmbar, com as ações presas embaixo dela. */
-#library { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+#library { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+#library > .street { order: 1; height: 5.5rem; }
 .top { display: flex; align-items: center; gap: 2rem; padding: 1.6rem var(--pad); }
 .top .brand { font-size: 1.35rem; }
 #search { flex: 1; max-width: 40rem; margin-inline: auto; }
 #find { width: 100%; font-size: 1.15rem; padding: .95rem 1.2rem; }
 
 #now { position: relative; }
-#cover { position: absolute; z-index: 1; right: var(--pad); top: 0; height: 100%; aspect-ratio: 1; }
+#cover { position: absolute; z-index: 1; right: var(--pad); bottom: 0; height: 118%; aspect-ratio: .85; clip-path: var(--casa); }
 #band { display: grid; align-content: center; gap: .3rem; min-height: 12.5rem; padding: 1.2rem calc(var(--pad) + 19rem) 1.4rem var(--pad); background: var(--ambar); color: var(--fundo); overflow: hidden; }
 #nowTitle { font-size: clamp(2.4rem, min(7.4vw, 14vh), 7.5rem); line-height: 1.12; letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

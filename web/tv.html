@@ -12,6 +12,7 @@
 </head>
 <body>
   <main id="home">
+    <div class="street" data-rua=".62" aria-hidden="true"></div>
     <header>
       <p class="brand"><img src="marca.svg" alt=""><b>Lá em casa</b></p>
       <p id="orders"></p>
@@ -35,7 +36,7 @@
   <main id="stage" hidden>
     <canvas id="poster" aria-hidden="true" hidden></canvas>
     <div id="burst" aria-hidden="true"></div>
-    <div id="wave" aria-hidden="true"></div>
+    <div id="road" class="street" aria-hidden="true"></div>
     <header>
       <div id="sleeve" aria-hidden="true"></div>
       <p id="song"><b id="songTitle"></b><span id="singer"></span></p>
@@ -56,7 +57,6 @@
       <li><kbd>≡</kbd> tom</li>
       <li><kbd>Voltar</kbd> encerra</li>
     </ul>
-    <div id="progress"><i></i></div>
     <div id="next" role="status" hidden>
       <p>A seguir</p>
       <div><i></i><strong id="nextWho"></strong><b id="nextTitle"></b></div>

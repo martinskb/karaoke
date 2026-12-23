@@ -3,6 +3,8 @@ import subprocess
 import pytest
 from fastapi.testclient import TestClient
 
+from pagina import files_of
+
 from karaoke import compact, guest
 from karaoke.app import create_app
 from karaoke.bridge import Dispatch
@@ -42,6 +44,13 @@ def phone(host, client, screen):
 
 def ask(c, name="Ana", query=""):
     return c.post(f"/api/queue{query}", json={"song_id": ID, "name": name})
+
+
+def test_the_tv_page_gets_every_file_it_needs(env):
+    _, tv, *_ = env
+    files = files_of(tv, "/tv.html")
+    assert {"/tv.js", "/lane.js", "/rua.js"} <= set(files)
+    assert set(files.values()) == {200}, files
 
 
 def test_tv_plays_and_skips_but_cannot_change_the_library(env):
