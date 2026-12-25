@@ -10,6 +10,7 @@ import stable_whisper
 import torch
 import whisper
 
+from karaoke.gpu.listen import rest, spread_load
 from karaoke.romaji import has_japanese
 from karaoke.timing import anchor_shift, best_fit, holes, sung, pick_language, repair, shifted, speech_end, windows
 
@@ -118,6 +119,10 @@ def main(song: Path, language: str):
     # o modelo nasce direto na placa: passando pela RAM, só carregar pedia mais de 6 GB e o Linux matava tudo
     with torch.device(device):
         model = stable_whisper.load_model("large-v3-turbo", device=device, cpu_preload=False)
+    model.encoder.register_forward_pre_hook(lambda *_: rest())
+    if device == "cuda":
+        spread_load(model.encoder.blocks)
+        spread_load(model.decoder.blocks, 0.004)  # escreve palavra por palavra: são centenas de passadas curtas
     choice, shift, segments, heard = None, 0.0, None, False
     if anchors.exists():
         candidates = json.loads(anchors.read_text())

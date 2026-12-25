@@ -8,6 +8,7 @@ import soundfile as sf
 import torch
 import torchcrepe
 
+from karaoke.gpu.listen import rest, spread_load
 from karaoke.melody import to_midi
 
 HOP = 0.02
@@ -17,6 +18,10 @@ def main(song: Path):
     audio, rate = sf.read(song / "lead.flac", always_2d=True, dtype="float32")
     mono = audio.mean(axis=1)
     hop = round(rate * HOP)
+    torchcrepe.load.model("cuda", "full")
+    crepe = torchcrepe.infer.model
+    crepe.register_forward_pre_hook(lambda *_: rest())
+    spread_load([m for m in crepe.children() if isinstance(m, torch.nn.Conv2d)], 0.15)
     hz, periodicity = torchcrepe.predict(
         torch.from_numpy(mono)[None], rate, hop_length=hop, fmin=65, fmax=1000, model="full",
         return_periodicity=True, batch_size=512, device="cuda")

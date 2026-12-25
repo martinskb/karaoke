@@ -86,15 +86,15 @@ def held(word: dict, change) -> list | None:
     return [round(float(v), 3) for v in np.interp(np.linspace(0, len(part), n + 1)[1:-1], np.arange(len(at)), at)]
 
 
-def spread_load(model, sleep=time.sleep):
+def spread_load(blocks, breath=BREATH, sleep=time.sleep):
     """Um respiro depois de cada camada: o pico de meio segundo é que esquenta (59 -> 83 °C), não o total."""
     import torch
 
     def breathe(*_):
         torch.cuda.synchronize()  # sem isso o trabalho só se acumula na fila da placa
-        sleep(BREATH)
+        sleep(breath)
 
-    for block in [*model.encoder.blocks, *model.decoder.blocks]:
+    for block in blocks:
         block.register_forward_hook(breathe)
 
 
@@ -143,7 +143,7 @@ def main(song: Path, language: str):
     with torch.device(device):
         model = stable_whisper.load_model("large-v3-turbo", device=device, cpu_preload=False)
     if device == "cuda":
-        spread_load(model)
+        spread_load([*model.encoder.blocks, *model.decoder.blocks])
     audio, _ = librosa.load(song / "lead.flac", sr=RATE, mono=True)
     (song / "ouvido.json").write_text(json.dumps(listen(model, audio, timing, language)))
 

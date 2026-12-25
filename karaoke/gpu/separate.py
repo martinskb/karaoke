@@ -6,10 +6,21 @@ from pathlib import Path
 
 from audio_separator.separator import Separator
 
+from karaoke.gpu.listen import rest, spread_load
+
 MODELS = Path(__file__).resolve().parents[2] / "models"
 # o BS-Roformer 1297 partia guitarra em duas e mandava metade para o coro
 VOCALS_MODEL = "vocals_mel_band_roformer.ckpt"
 KARAOKE_MODEL = "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
+
+
+def load(sep, name: str):
+    """Carrega o modelo com pausas: sem elas a placa passa dos 87 °C em meio minuto."""
+    sep.load_model(model_filename=name)
+    model = sep.model_instance.model_run
+    model.register_forward_pre_hook(lambda *_: rest())
+    if next(model.parameters()).is_cuda:
+        spread_load([block for layer in model.layers for block in layer])
 
 
 def clean(sep, base: Path):
@@ -34,10 +45,10 @@ def main(song: Path):
     sep = Separator(output_dir=str(tmp), output_format="FLAC", model_file_dir=str(MODELS),
                     use_autocast=True, mdxc_params={"segment_size": 256, "override_model_segment_size": False,
                                                     "batch_size": 1, "overlap": 2, "pitch_shift": 0})
-    sep.load_model(model_filename=VOCALS_MODEL)
+    load(sep, VOCALS_MODEL)
     sep.separate(str(wav), {"Vocals": "vocals", "Other": "first"})
     clean(sep, tmp / "first.flac")
-    sep.load_model(model_filename=KARAOKE_MODEL)
+    load(sep, KARAOKE_MODEL)
     sep.separate(str(tmp / "vocals.flac"), {"Vocals": "lead", "Instrumental": "choir"})
     add(tmp / "choir.flac", tmp / "rest.flac", tmp / "backing.flac")
 

@@ -25,12 +25,8 @@ def test_a_hot_card_rests_until_it_cools():
 def test_every_layer_takes_a_breath(monkeypatch):
     torch = pytest.importorskip("torch")
     monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
-    model, naps = torch.nn.Module(), []
-    for part in ("encoder", "decoder"):
-        side = torch.nn.Module()
-        side.blocks = torch.nn.ModuleList([torch.nn.Identity(), torch.nn.Identity()])
-        setattr(model, part, side)
-    spread_load(model, naps.append)
-    for block in [*model.encoder.blocks, *model.decoder.blocks]:
+    blocks, naps = [torch.nn.Identity(), torch.nn.Identity()], []
+    spread_load(blocks, 0.5, naps.append)
+    for block in blocks:
         assert block(torch.ones(1)).item() == 1  # não muda o resultado
-    assert len(naps) == 4
+    assert naps == [0.5, 0.5]
